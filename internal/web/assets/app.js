@@ -1569,65 +1569,41 @@ views.lxc = async () => {
 
 /* --- databases: external/local database profiles, TCP test, CLI query --- */
 
+async function copyToClipboard(text, okMsg = '已复制') {
+  try {
+    await navigator.clipboard.writeText(String(text));
+    toast(okMsg);
+  } catch (e) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = String(text);
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      toast(okMsg);
+    } catch (e2) { toast('复制失败', true); }
+  }
+}
+
 views.databases = async () => {
-  const load = async () => {
-    const data = await api('/databases');
-    items = data.items || [];
-    render();
-  };
   let items = [];
   let querying = null;
-  const render = () => {
-    const rows = items.map(p => `
-      <tr>
-        <td>${esc(p.name)}</td>
-        <td><span class="badge">${esc(p.type)}</span></td>
-        <td class="muted">${esc(p.host)}:${p.port}</td>
-        <td class="muted">${esc(p.username || '—')}</td>
-        <td class="muted">${esc(p.database || '—')}</td>
-        <td>${p.passwordSet ? '<span class="badge ok">已保存</span>' : '<span class="muted">—</span>'}</td>
-        <td class="muted">${esc(p.note || '')}</td>
-        <td class="act">
-          <button class="sec" data-db-test="${esc(p.id)}">连通测试</button>
-          <button class="sec" style="margin-left:4px" data-db-query="${esc(p.id)}">查询</button>
-          <button class="sec" style="margin-left:4px" data-db-edit="${esc(p.id)}">编辑</button>
-          <button class="sec danger" style="margin-left:4px" data-db-del="${esc(p.id)}">删除</button>
-        </td>
-      </tr>`).join('') || '<tr><td class="muted" colspan="8">暂无数据库连接档案</td></tr>';
-    const box = $('#db-list');
-    if (!box) return;
-    box.innerHTML = `<div class="table-wrap"><table><thead><tr><th>名称</th><th>类型</th><th>地址</th><th>用户</th><th>库名</th><th>密码</th><th>备注</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
-    $$('[data-db-test]', box).forEach(b => b.onclick = async () => {
-      try { const r = await api('/databases/test', { method: 'POST', body: { id: b.dataset.dbTest } }); toast(`连接成功 ${r.target}（${r.latencyMs} ms）`); } catch (e) { toast(e.message, true); }
-    });
-    $$('[data-db-edit]', box).forEach(b => b.onclick = () => {
-      const p = items.find(x => x.id === b.dataset.dbEdit);
-      if (!p) return;
-      $('#db-form-title').textContent = '编辑数据库档案：' + p.name;
-      $('#db-id').value = p.id; $('#db-name').value = p.name; $('#db-type').value = p.type;
-      $('#db-host').value = p.host; $('#db-port').value = p.port; $('#db-user').value = p.username || '';
-      $('#db-password').value = ''; $('#db-password').placeholder = p.passwordSet ? '已保存密码，留空保留' : '输入密码';
-      $('#db-name-db').value = p.database || ''; $('#db-note').value = p.note || '';
-      window.scrollTo({ top: 0 });
-    });
-    $$('[data-db-query]', box).forEach(b => b.onclick = () => {
-      const p = items.find(x => x.id === b.dataset.dbQuery);
-      if (!p) return;
-      querying = p.id;
-      $('#db-query-card').style.display = 'block';
-      $('#db-query-title').textContent = '查询执行 · ' + p.name + ' (' + p.type + ' ' + p.host + ':' + p.port + ')';
-      $('#db-query-input').value = p.type === 'redis' ? 'PING' : (p.type === 'postgres' ? 'SELECT version();' : 'SELECT 1;');
-      $('#db-query-out').textContent = '';
-      $('#db-query-card').scrollIntoView({ behavior: 'smooth' });
-    });
-    $$('[data-db-del]', box).forEach(b => b.onclick = async () => {
-      if (!(await uiConfirm('删除该数据库连接档案？', '删除数据库档案'))) return;
-      try { await api('/databases/delete', { method: 'POST', body: { id: b.dataset.dbDel } }); toast('已删除'); load(); } catch (e) { toast(e.message, true); }
-    });
+  let keyword = '';
+  let typeFilter = 'all';
+  const testState = {};
+  const typeLabel = { mysql: 'MySQL', postgres: 'PostgreSQL', redis: 'Redis' };
+  const templates = {
+    mysql: ['SELECT 1;', 'SHOW DATABASES;', 'SHOW TABLES;', 'SELECT VERSION();'],
+    postgres: ['SELECT 1;', 'SELECT version();', '\\l', '\\dt'],
+    redis: ['PING', 'INFO', 'DBSIZE', 'KEYS *'],
   };
   main().innerHTML = `
+    <div class="cards" id="db-summary"></div>
     <div class="card">
-      <h2><span id="db-form-title">添加数据库连接档案</span></h2>
+      <h2><span id="db-form-title">添加数据库连接档案</span> <span class="badge" id="db-edit-badge" style="display:none">编辑中</span></h2>
       <input id="db-id" type="hidden">
       <div class="grid2">
         <label class="field">名称<input id="db-name" maxlength="64" placeholder="例如 本地 MySQL"></label>
@@ -1635,49 +1611,223 @@ views.databases = async () => {
         <label class="field">主机<input id="db-host" placeholder="127.0.0.1"></label>
         <label class="field">端口（0 用默认）<input id="db-port" type="number" min="0" max="65535" value="3306"></label>
         <label class="field">用户名<input id="db-user" maxlength="64" placeholder="mysql / postgres"></label>
-        <label class="field">密码<input id="db-password" type="password" autocomplete="new-password" placeholder="输入密码"></label>
+        <label class="field">密码<div style="display:flex;gap:6px"><input id="db-password" type="password" autocomplete="new-password" placeholder="输入密码" style="flex:1"><button class="sec" type="button" id="db-pw-toggle">显示</button></div></label>
         <label class="field">数据库名（Redis 可留空）<input id="db-name-db" maxlength="64" placeholder="appdb"></label>
         <label class="field">备注<input id="db-note" maxlength="200"></label>
       </div>
-      <div class="toolbar" style="margin-bottom:0"><button id="db-save">保存档案</button><button class="sec" id="db-reset">重置</button><span class="muted">密码 AES-GCM 加密保存；查询通过本机 mysql / psql / redis-cli 执行，密码只通过环境变量传递</span></div>
+      <div class="toolbar" style="margin-bottom:0"><button id="db-save">保存档案</button><button class="sec" id="db-reset">重置表单</button><span class="muted">密码 AES-GCM 加密保存；查询通过本机 mysql / psql / redis-cli 执行，密码只通过环境变量传递</span></div>
     </div>
-    <div class="card"><h2>数据库连接 <span class="badge">0</span></h2><div id="db-list" class="muted">加载中…</div></div>
+    <div class="card"><h2>数据库连接 <span class="badge" id="db-count">0</span></h2>
+      <div class="toolbar">
+        <input id="db-search" placeholder="搜索名称、主机、库名或备注…" style="max-width:260px">
+        <select id="db-type-filter" style="max-width:160px"><option value="all">全部类型</option><option value="mysql">MySQL</option><option value="postgres">PostgreSQL</option><option value="redis">Redis</option></select>
+        <button class="sec" id="db-refresh">刷新</button>
+      </div>
+      <div id="db-list" class="muted">加载中…</div></div>
     <div class="card" id="db-query-card" style="display:none">
       <h2 id="db-query-title">查询执行</h2>
-      <label class="field">SQL / Redis 命令<textarea id="db-query-input" rows="3" spellcheck="false" style="font-family:var(--mono);font-size:12px"></textarea></label>
-      <div class="toolbar"><button id="db-query-run">执行</button><span class="muted">非只读操作将直接影响目标数据库，请确认后执行</span></div>
+      <div class="toolbar" id="db-query-templates"></div>
+      <label class="field">SQL / Redis 命令（Ctrl/⌘ + Enter 执行）<textarea id="db-query-input" rows="4" spellcheck="false" style="font-family:var(--mono);font-size:12px"></textarea></label>
+      <div class="toolbar"><button id="db-query-run">执行</button><button class="sec" id="db-query-clear">清空输出</button><button class="sec" id="db-query-copy">复制输出</button><button class="sec" id="db-query-close">关闭查询</button><span class="muted" id="db-query-meta">非只读操作将直接影响目标数据库，请确认后执行</span></div>
       <pre class="out" id="db-query-out" style="min-height:80px"></pre>
     </div>`;
-  $('#db-type').onchange = () => {
-    const defs = { mysql: 3306, postgres: 5432, redis: 6379 };
-    if (!$('#db-id').value) $('#db-port').value = defs[$('#db-type').value] || 3306;
+  const defaultPort = t => ({ mysql: 3306, postgres: 5432, redis: 6379 }[t] || 3306);
+  const setTypeUI = (keepPort) => {
+    const t = $('#db-type').value;
+    if (!keepPort) $('#db-port').value = defaultPort(t);
+    $('#db-user').placeholder = t === 'redis' ? 'Redis 可留空' : (t === 'postgres' ? 'postgres' : 'root');
+    $('#db-name-db').placeholder = t === 'redis' ? 'Redis 可留空' : 'appdb';
   };
-  $('#db-reset').onclick = () => {
+  const resetForm = () => {
     $('#db-form-title').textContent = '添加数据库连接档案';
-    $('#db-id').value = ''; $('#db-name').value = ''; $('#db-type').value = 'mysql'; $('#db-host').value = '127.0.0.1';
-    $('#db-port').value = 3306; $('#db-user').value = ''; $('#db-password').value = ''; $('#db-password').placeholder = '输入密码';
-    $('#db-name-db').value = ''; $('#db-note').value = '';
+    $('#db-edit-badge').style.display = 'none';
+    $('#db-id').value = '';
+    $('#db-name').value = '';
+    $('#db-type').value = 'mysql';
+    $('#db-host').value = '127.0.0.1';
+    $('#db-port').value = 3306;
+    $('#db-user').value = '';
+    $('#db-password').value = '';
+    $('#db-password').type = 'password';
+    $('#db-password').placeholder = '输入密码';
+    $('#db-pw-toggle').textContent = '显示';
+    $('#db-name-db').value = '';
+    $('#db-note').value = '';
+    setTypeUI(true);
   };
+  const fillForm = (p, duplicate) => {
+    $('#db-form-title').textContent = duplicate ? '复制数据库连接档案' : '编辑数据库连接档案：' + p.name;
+    $('#db-edit-badge').style.display = duplicate ? 'none' : '';
+    $('#db-id').value = duplicate ? '' : p.id;
+    $('#db-name').value = duplicate ? ((p.name + '-copy').slice(0, 64)) : p.name;
+    $('#db-type').value = p.type;
+    $('#db-host').value = p.host;
+    $('#db-port').value = p.port;
+    $('#db-user').value = p.username || '';
+    $('#db-password').value = '';
+    $('#db-password').type = 'password';
+    $('#db-password').placeholder = duplicate ? '输入密码（不复用原密码）' : (p.passwordSet ? '已保存密码，留空保留' : '输入密码');
+    $('#db-pw-toggle').textContent = '显示';
+    $('#db-name-db').value = p.database || '';
+    $('#db-note').value = p.note || '';
+    setTypeUI(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  const renderQueryTemplates = (type) => {
+    const box = $('#db-query-templates');
+    box.innerHTML = '<span class="muted">快捷命令：</span>' + (templates[type] || []).map(t => `<button class="sec" type="button" data-tpl="${esc(t)}">${esc(t)}</button>`).join('');
+    $$('[data-tpl]', box).forEach(b => b.onclick = () => { $('#db-query-input').value = b.dataset.tpl; $('#db-query-input').focus(); });
+  };
+  const renderList = () => {
+    const counts = { mysql: 0, postgres: 0, redis: 0 };
+    items.forEach(p => { if (counts[p.type] !== undefined) counts[p.type]++; });
+    const tiles = [['连接档案', items.length, ''], ['MySQL', counts.mysql, ''], ['PostgreSQL', counts.postgres, ''], ['Redis', counts.redis, '']];
+    $('#db-summary').innerHTML = tiles.map(([l, v, s]) => `<div class="stat"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${esc(String(s))}</div></div>`).join('');
+    const q = keyword.trim().toLowerCase();
+    const list = items.filter(p => {
+      if (typeFilter !== 'all' && p.type !== typeFilter) return false;
+      if (!q) return true;
+      return [p.name, p.type, p.host, p.username, p.database, p.note].join(' ').toLowerCase().includes(q);
+    });
+    $('#db-count').textContent = String(list.length);
+    const box = $('#db-list');
+    box.classList.remove('muted');
+    const rows = list.map(p => {
+      const ts = testState[p.id];
+      const testBadge = !ts ? '' : (ts.loading ? '<span class="badge">测试中…</span>' : (ts.ok ? `<span class="badge ok">连接正常 ${esc(ts.text)}</span>` : `<span class="badge bad">${esc(ts.text)}</span>`));
+      return `<tr>
+        <td><strong>${esc(p.name)}</strong>${testBadge ? `<div style="margin-top:4px">${testBadge}</div>` : ''}</td>
+        <td><span class="badge">${esc(typeLabel[p.type] || p.type)}</span></td>
+        <td class="muted"><code style="font-size:12px">${esc(p.host)}:${p.port}</code></td>
+        <td class="muted">${esc(p.username || '—')}</td>
+        <td class="muted">${esc(p.database || '—')}</td>
+        <td>${p.passwordSet ? '<span class="badge ok">已保存</span>' : '<span class="muted">—</span>'}</td>
+        <td class="muted">${esc(p.note || '')}</td>
+        <td class="act">
+          <button class="sec" data-db-test="${esc(p.id)}">${ts && ts.loading ? '测试中…' : '连通测试'}</button>
+          <button class="sec" data-db-query="${esc(p.id)}">查询</button>
+          <button class="sec" data-db-edit="${esc(p.id)}">编辑</button>
+          <button class="sec" data-db-dup="${esc(p.id)}">复制</button>
+          <button class="sec danger" data-db-del="${esc(p.id)}">删除</button>
+        </td></tr>`;
+    }).join('') || `<tr><td class="muted" colspan="8">${items.length ? '没有匹配的连接档案' : '暂无数据库连接档案，先在上方添加一个'}</td></tr>`;
+    box.innerHTML = `<div class="table-wrap"><table><thead><tr><th>名称 / 状态</th><th>类型</th><th>地址</th><th>用户</th><th>库名</th><th>密码</th><th>备注</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    $$('[data-db-test]', box).forEach(b => b.onclick = async () => {
+      const id = b.dataset.dbTest;
+      testState[id] = { loading: true };
+      renderList();
+      try {
+        const r = await api('/databases/test', { method: 'POST', body: { id } });
+        testState[id] = { ok: true, text: `${r.latencyMs} ms` };
+        toast(`连接成功 ${r.target}（${r.latencyMs} ms）`);
+      } catch (e) {
+        testState[id] = { ok: false, text: e.message || '连接失败' };
+        toast(e.message, true);
+      }
+      renderList();
+    });
+    $$('[data-db-query]', box).forEach(b => b.onclick = () => {
+      const p = items.find(x => x.id === b.dataset.dbQuery);
+      if (!p) return;
+      querying = p.id;
+      $('#db-query-card').style.display = 'block';
+      $('#db-query-title').textContent = `查询执行 · ${p.name}（${typeLabel[p.type] || p.type} ${p.host}:${p.port}）`;
+      $('#db-query-input').value = p.type === 'redis' ? 'PING' : (p.type === 'postgres' ? 'SELECT version();' : 'SELECT 1;');
+      $('#db-query-out').textContent = '';
+      $('#db-query-meta').textContent = '非只读操作将直接影响目标数据库，请确认后执行';
+      renderQueryTemplates(p.type);
+      $('#db-query-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    $$('[data-db-edit]', box).forEach(b => b.onclick = () => {
+      const p = items.find(x => x.id === b.dataset.dbEdit);
+      if (p) fillForm(p, false);
+    });
+    $$('[data-db-dup]', box).forEach(b => b.onclick = () => {
+      const p = items.find(x => x.id === b.dataset.dbDup);
+      if (p) fillForm(p, true);
+    });
+    $$('[data-db-del]', box).forEach(b => b.onclick = async () => {
+      const p = items.find(x => x.id === b.dataset.dbDel);
+      if (!(await uiConfirm(`删除数据库连接档案「${p ? p.name : ''}」？`, '删除数据库档案'))) return;
+      try {
+        await api('/databases/delete', { method: 'POST', body: { id: b.dataset.dbDel } });
+        toast('已删除');
+        await load();
+      } catch (e) { toast(e.message, true); }
+    });
+  };
+  const load = async () => {
+    const data = await api('/databases');
+    items = data.items || [];
+    renderList();
+  };
+  const runQuery = async () => {
+    if (!querying) return;
+    const cmd = $('#db-query-input').value.trim();
+    if (!cmd) { toast('请输入 SQL / Redis 命令', true); return; }
+    const btn = $('#db-query-run');
+    btn.disabled = true;
+    btn.textContent = '执行中…';
+    const start = performance.now();
+    try {
+      const r = await api('/databases/query', { method: 'POST', body: { id: querying, command: cmd } });
+      $('#db-query-out').textContent = r.output || '(无输出)';
+      $('#db-query-meta').textContent = `执行成功 · ${Math.round(performance.now() - start)} ms`;
+    } catch (e) {
+      $('#db-query-out').textContent = e.message;
+      $('#db-query-meta').textContent = '执行失败';
+      toast(e.message, true);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '执行';
+    }
+  };
+  $('#db-type').onchange = () => setTypeUI(false);
+  $('#db-pw-toggle').onclick = () => {
+    const inp = $('#db-password');
+    const show = inp.type === 'password';
+    inp.type = show ? 'text' : 'password';
+    $('#db-pw-toggle').textContent = show ? '隐藏' : '显示';
+  };
+  $('#db-reset').onclick = resetForm;
+  $('#db-search').oninput = () => { keyword = $('#db-search').value; renderList(); };
+  $('#db-type-filter').onchange = () => { typeFilter = $('#db-type-filter').value; renderList(); };
+  $('#db-refresh').onclick = async () => { try { await load(); toast('已刷新'); } catch (e) { toast(e.message, true); } };
   $('#db-save').onclick = async () => {
+    const name = $('#db-name').value.trim();
+    const host = $('#db-host').value.trim();
+    if (!name) { toast('请输入档案名称', true); $('#db-name').focus(); return; }
+    if (!host) { toast('请输入主机地址', true); $('#db-host').focus(); return; }
     const body = {
-      id: $('#db-id').value, name: $('#db-name').value.trim(), type: $('#db-type').value, host: $('#db-host').value.trim(),
+      id: $('#db-id').value, name, type: $('#db-type').value, host,
       port: +$('#db-port').value || 0, username: $('#db-user').value.trim(), passwordEnc: $('#db-password').value,
       database: $('#db-name-db').value.trim(), note: $('#db-note').value.trim(),
     };
-    try { await api('/databases/save', { method: 'POST', body }); toast('数据库档案已保存'); $('#db-reset').click(); await load(); } catch (e) { toast(e.message, true); }
-  };
-  $('#db-query-run').onclick = async () => {
-    if (!querying) return;
-    const btn = $('#db-query-run'); btn.disabled = true; btn.textContent = '执行中…';
+    const btn = $('#db-save');
+    btn.disabled = true;
+    const old = btn.textContent;
+    btn.textContent = '保存中…';
     try {
-      const r = await api('/databases/query', { method: 'POST', body: { id: querying, command: $('#db-query-input').value } });
-      $('#db-query-out').textContent = r.output || '(无输出)';
-    } catch (e) { $('#db-query-out').textContent = e.message; toast(e.message, true); }
-    finally { btn.disabled = false; btn.textContent = '执行'; }
+      await api('/databases/save', { method: 'POST', body });
+      toast('数据库档案已保存');
+      resetForm();
+      await load();
+    } catch (e) { toast(e.message, true); }
+    finally { btn.disabled = false; btn.textContent = old; }
   };
+  $('#db-query-run').onclick = runQuery;
+  $('#db-query-input').addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); runQuery(); }
+  });
+  $('#db-query-clear').onclick = () => { $('#db-query-out').textContent = ''; $('#db-query-meta').textContent = '输出已清空'; };
+  $('#db-query-copy').onclick = () => copyToClipboard($('#db-query-out').textContent || '', '查询结果已复制');
+  $('#db-query-close').onclick = () => {
+    querying = null;
+    $('#db-query-card').style.display = 'none';
+  };
+  resetForm();
   await load();
 };
-
 /* --- script bridge (cyjh.sh --api) --- */
 
 views.cyjh = async () => {
@@ -2799,76 +2949,175 @@ async function loadTasks(el) {
 /* --- websites ------------------------------------------------------------ */
 
 views.websites = async () => {
-  const data = await api('/websites');
-  const items = data.items || [];
-  const rows = items.map(s => `
-    <tr>
-      <td>${esc(s.name)}</td><td>${esc(s.domain)}</td>
-      <td><span class="badge">${esc(s.type)}</span></td>
-      <td class="muted">${esc(s.type === 'static' ? s.root : s.upstream)}</td>
-      <td>${s.ssl ? `<span class="badge ok">HTTPS</span>${s.forceHttps ? ' <span class="badge">强制跳转</span>' : ''}${s.certNotAfter ? `<div class="muted">证书至 ${esc(s.certNotAfter)}</div>` : ''}` : '<span class="muted">—</span>'}</td>
-      <td class="act"><button class="sec" data-edit="${esc(s.name)}">编辑</button><button class="sec" style="margin-left:4px" data-config="${esc(s.name)}">配置</button><button class="sec danger" style="margin-left:4px" data-del="${esc(s.name)}">删除</button></td>
-    </tr>`).join('') || '<tr><td class="muted" colspan="6">还没有网站</td></tr>';
+  let items = [];
+  let nginxAvailable = false;
+  let editing = '';
+  let keyword = '';
+  let typeFilter = 'all';
+  const domainsOf = s => String(s.domain || '').split(/\s+/).filter(Boolean);
   main().innerHTML = `
+    <div class="cards" id="site-summary"></div>
     <div class="card">
-      <h2><span id="site-form-title">添加网站</span> ${data.nginxAvailable ? '' : '<span class="badge warn">nginx 未安装，仅生成配置</span>'}</h2>
+      <h2><span id="site-form-title">添加网站</span> <span id="site-nginx-badge"></span></h2>
       <div class="grid2">
-        <label class="field">名称（小写字母/数字/-）<input id="site-name" placeholder="my-site"></label>
+        <label class="field">名称（小写字母/数字/-）<input id="site-name" placeholder="my-site" maxlength="31"><div class="muted">用于生成 nginx 配置文件名</div></label>
         <label class="field">域名（多个用空格分隔）<input id="site-domain" placeholder="example.com www.example.com"></label>
         <label class="field">类型<select id="site-type"><option value="proxy">反向代理</option><option value="static">静态目录</option></select></label>
-        <label class="field">上游 URL 或静态目录<input id="site-target" placeholder="http://127.0.0.1:3000 或 /data/www"></label>
+        <label class="field"><span id="site-target-label">上游 URL</span><input id="site-target" placeholder="http://127.0.0.1:3000"></label>
       </div>
       <div class="toolbar">
         <label style="display:flex;align-items:center;gap:6px"><input id="site-ssl" type="checkbox" style="width:auto"> 启用 HTTPS（自签证书）</label>
         <label style="display:flex;align-items:center;gap:6px"><input id="site-force-https" type="checkbox" style="width:auto"> 强制 HTTP 跳转 HTTPS</label>
       </div>
-      <div class="toolbar" style="margin-bottom:0"><button id="site-add">保存</button><button class="sec" id="site-reset">重置表单</button><span class="muted">自签证书有效期 1 年；域名变化后重新保存会自动重签</span></div>
+      <div class="toolbar" style="margin-bottom:0">
+        <button id="site-add">保存网站</button>
+        <button class="sec" id="site-reset">重置表单</button>
+        <span class="muted">自签证书有效期 1 年；域名变化后重新保存会自动重签。强制跳转会自动启用 HTTPS。</span>
+      </div>
     </div>
-    <div class="card"><h2>网站列表 <span class="badge">${items.length}</span></h2>
-      <div class="table-wrap"><table><thead><tr><th>名称</th><th>域名</th><th>类型</th><th>目标</th><th>HTTPS</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="card">
+      <h2>网站列表 <span class="badge" id="site-count">0</span></h2>
+      <div class="toolbar">
+        <input id="site-search" placeholder="搜索名称、域名或目标…" style="max-width:260px">
+        <select id="site-type-filter" style="max-width:150px"><option value="all">全部类型</option><option value="proxy">反向代理</option><option value="static">静态目录</option></select>
+        <button class="sec" id="site-refresh">刷新</button>
+      </div>
+      <div id="site-list" class="muted">加载中…</div>
     </div>`;
+  const setTypeUI = () => {
+    const type = $('#site-type').value;
+    $('#site-target-label').textContent = type === 'static' ? '静态目录（绝对路径）' : '上游 URL';
+    $('#site-target').placeholder = type === 'static' ? '/data/www' : 'http://127.0.0.1:3000';
+  };
   const resetForm = () => {
+    editing = '';
     $('#site-form-title').textContent = '添加网站';
     $('#site-name').value = '';
+    $('#site-name').disabled = false;
     $('#site-domain').value = '';
     $('#site-type').value = 'proxy';
     $('#site-target').value = '';
     $('#site-ssl').checked = false;
     $('#site-force-https').checked = false;
+    $('#site-add').textContent = '保存网站';
+    setTypeUI();
   };
+  const renderList = () => {
+    const httpsCount = items.filter(s => s.ssl).length;
+    const proxyCount = items.filter(s => s.type === 'proxy').length;
+    const staticCount = items.filter(s => s.type === 'static').length;
+    const tiles = [
+      ['网站总数', items.length, ''],
+      ['HTTPS 站点', httpsCount, items.length ? `${Math.round(httpsCount * 100 / items.length)}%` : ''],
+      ['反向代理', proxyCount, ''],
+      ['静态站点', staticCount, ''],
+    ];
+    $('#site-summary').innerHTML = tiles.map(([l, v, s]) => `<div class="stat"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${esc(String(s))}</div></div>`).join('');
+    $('#site-nginx-badge').innerHTML = nginxAvailable ? '<span class="badge ok">nginx 可用</span>' : '<span class="badge warn">nginx 未安装，仅生成配置</span>';
+    const q = keyword.trim().toLowerCase();
+    const list = items.filter(s => {
+      if (typeFilter !== 'all' && s.type !== typeFilter) return false;
+      if (!q) return true;
+      const target = s.type === 'static' ? s.root : s.upstream;
+      return [s.name, s.domain, target, s.type, s.ssl ? 'https' : ''].join(' ').toLowerCase().includes(q);
+    });
+    $('#site-count').textContent = String(list.length);
+    const box = $('#site-list');
+    box.classList.remove('muted');
+    const rows = list.map(s => {
+      const domains = domainsOf(s);
+      const first = domains[0] || '';
+      const target = s.type === 'static' ? s.root : s.upstream;
+      const url = (s.ssl ? 'https://' : 'http://') + first;
+      const visit = first && !first.includes('*') ? `<a class="sec" style="display:inline-block;padding:4px 10px;text-decoration:none" href="${esc(url)}" target="_blank" rel="noopener">访问</a> ` : '';
+      return `<tr>
+        <td><strong>${esc(s.name)}</strong></td>
+        <td>${domains.map(d => `<span class="badge">${esc(d)}</span>`).join(' ') || '<span class="muted">—</span>'}</td>
+        <td><span class="badge">${s.type === 'static' ? '静态' : '反向代理'}</span></td>
+        <td><code style="font-size:12px">${esc(target || '—')}</code></td>
+        <td>${s.ssl ? `<span class="badge ok">HTTPS</span>${s.forceHttps ? ' <span class="badge">强制跳转</span>' : ''}${s.certNotAfter ? `<div class="muted">证书至 ${esc(s.certNotAfter)}</div>` : ''}` : '<span class="muted">未启用</span>'}</td>
+        <td class="act">
+          ${visit}<button class="sec" data-edit="${esc(s.name)}">编辑</button>
+          <button class="sec" data-config="${esc(s.name)}">配置</button>
+          <button class="sec" data-copy="${esc(s.name)}">复制配置</button>
+          <button class="sec danger" data-del="${esc(s.name)}">删除</button>
+        </td></tr>`;
+    }).join('') || `<tr><td class="muted" colspan="6">${items.length ? '没有匹配的网站' : '还没有网站，先在上方添加一个站点'}</td></tr>`;
+    box.innerHTML = `<div class="table-wrap"><table><thead><tr><th>名称</th><th>域名</th><th>类型</th><th>目标</th><th>HTTPS</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    $$('[data-edit]', box).forEach(b => b.onclick = () => {
+      const s = items.find(x => x.name === b.dataset.edit);
+      if (!s) return;
+      editing = s.name;
+      $('#site-form-title').textContent = '编辑网站：' + s.name;
+      $('#site-name').value = s.name;
+      $('#site-name').disabled = true;
+      $('#site-domain').value = s.domain || '';
+      $('#site-type').value = s.type || 'proxy';
+      $('#site-target').value = (s.type === 'static' ? s.root : s.upstream) || '';
+      $('#site-ssl').checked = !!s.ssl;
+      $('#site-force-https').checked = !!s.forceHttps;
+      $('#site-add').textContent = '保存修改';
+      setTypeUI();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+    $$('[data-config]', box).forEach(b => b.onclick = async () => {
+      try {
+        const r = await api('/websites/config?name=' + encodeURIComponent(b.dataset.config));
+        await uiInfo(`站点配置 · ${r.name}`, r.config);
+      } catch (e) { toast(e.message, true); }
+    });
+    $$('[data-copy]', box).forEach(b => b.onclick = async () => {
+      try {
+        const r = await api('/websites/config?name=' + encodeURIComponent(b.dataset.copy));
+        await copyToClipboard(r.config, '站点配置已复制');
+      } catch (e) { toast(e.message, true); }
+    });
+    $$('[data-del]', box).forEach(b => b.onclick = async () => {
+      if (!(await uiConfirm('删除网站 ' + b.dataset.del + '？将同时移除生成的 nginx 配置与证书。', '删除网站'))) return;
+      try {
+        const r = await api('/websites/delete', { method: 'POST', body: { name: b.dataset.del } });
+        toast(r.message || '已删除');
+        await load();
+      } catch (e) { toast(e.message, true); }
+    });
+  };
+  const load = async () => {
+    const data = await api('/websites');
+    items = data.items || [];
+    nginxAvailable = !!data.nginxAvailable;
+    renderList();
+  };
+  $('#site-type').onchange = setTypeUI;
+  $('#site-force-https').onchange = () => { if ($('#site-force-https').checked) $('#site-ssl').checked = true; };
   $('#site-reset').onclick = resetForm;
+  $('#site-search').oninput = () => { keyword = $('#site-search').value; renderList(); };
+  $('#site-type-filter').onchange = () => { typeFilter = $('#site-type-filter').value; renderList(); };
+  $('#site-refresh').onclick = async () => { try { await load(); toast('已刷新'); } catch (e) { toast(e.message, true); } };
   $('#site-add').onclick = async () => {
     const type = $('#site-type').value;
     const target = $('#site-target').value.trim();
+    const name = $('#site-name').value.trim();
+    if (!name) { toast('请输入网站名称', true); $('#site-name').focus(); return; }
+    if (!/^[a-z0-9][a-z0-9-]{0,30}$/.test(name)) { toast('名称仅支持小写字母、数字和连字符，且以字母或数字开头', true); $('#site-name').focus(); return; }
+    if (!$('#site-domain').value.trim()) { toast('请输入至少一个域名', true); $('#site-domain').focus(); return; }
+    if (!target) { toast(type === 'static' ? '请输入静态目录绝对路径' : '请输入上游 URL', true); $('#site-target').focus(); return; }
     const ssl = $('#site-ssl').checked || $('#site-force-https').checked;
-    const body = { name: $('#site-name').value.trim(), domain: $('#site-domain').value.trim(), type, root: '', upstream: '', ssl, forceHttps: $('#site-force-https').checked };
+    const body = { name, domain: $('#site-domain').value.trim(), type, root: '', upstream: '', ssl, forceHttps: $('#site-force-https').checked };
     if (type === 'proxy') body.upstream = target; else body.root = target;
+    const btn = $('#site-add');
+    btn.disabled = true;
+    const old = btn.textContent;
+    btn.textContent = '保存中…';
     try {
       const r = await api('/websites', { method: 'POST', body });
       toast(r.message || '已保存');
-      go('websites');
+      resetForm();
+      await load();
     } catch (e) { toast(e.message, true); }
+    finally { btn.disabled = false; btn.textContent = old; }
   };
-  $$('[data-edit]').forEach(b => b.onclick = () => {
-    const s = items.find(x => x.name === b.dataset.edit);
-    if (!s) return;
-    $('#site-form-title').textContent = '编辑网站：' + s.name;
-    $('#site-name').value = s.name;
-    $('#site-domain').value = s.domain || '';
-    $('#site-type').value = s.type || 'proxy';
-    $('#site-target').value = (s.type === 'static' ? s.root : s.upstream) || '';
-    $('#site-ssl').checked = !!s.ssl;
-    $('#site-force-https').checked = !!s.forceHttps;
-    window.scrollTo({ top: 0 });
-  });
-  $$('[data-config]').forEach(b => b.onclick = async () => {
-    try { const r = await api('/websites/config?name=' + encodeURIComponent(b.dataset.config)); await uiInfo(`站点配置 · ${r.name}`, r.config); }
-    catch (e) { toast(e.message, true); }
-  });
-  $$('[data-del]').forEach(b => b.onclick = async () => {
-    if (!(await uiConfirm('删除网站 ' + b.dataset.del + '？', '删除网站'))) return;
-    try { const r = await api('/websites/delete', { method: 'POST', body: { name: b.dataset.del } }); toast(r.message || '已删除'); go('websites'); } catch (e) { toast(e.message, true); }
-  });
+  setTypeUI();
+  await load();
 };
 
 /* --- cron ---------------------------------------------------------------- */
