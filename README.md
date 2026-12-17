@@ -1,5 +1,22 @@
 # cPanel 0.9.0
 
+## 一键调用
+
+```sh
+# 交互菜单
+bash <(curl -fsSL https://raw.githubusercontent.com/cchehcrchehch/cpanel/main/sh/cyjh.sh)
+
+# 一键安装 cPanel（默认安装到 /usr/local/bin/cpanel，端口 8099）
+bash <(curl -fsSL https://raw.githubusercontent.com/cchehcrchehch/cpanel/main/sh/cyjh.sh) --api install_cpanel
+```
+
+Gitee 备用（将上面地址替换为 `https://gitee.com/Sddccce/qdpanel/raw/main/sh/cyjh.sh`）：
+
+```sh
+bash <(curl -fsSL https://gitee.com/Sddccce/qdpanel/raw/main/sh/cyjh.sh)
+bash <(curl -fsSL https://gitee.com/Sddccce/qdpanel/raw/main/sh/cyjh.sh) --api install_cpanel
+```
+
 一个用 Go 标准库编写的服务器管理面板：控制面/执行面分离、统一响应与审计、会话/CSRF/API Key 多轨认证、统一任务与回滚、文件沙箱、Docker/应用/网站/计划任务/备份/防火墙。
 
 - **零第三方依赖**：`go.mod` 只有 `module cpanel` 与 `go 1.23`，全部功能使用 Go 标准库实现。
