@@ -511,6 +511,12 @@ func (a *Agent) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v2/system/info", func(w http.ResponseWriter, r *http.Request) {
 		a.route(w, r, func(r *http.Request) (any, error) { return a.systemInfo() })
 	})
+	mux.HandleFunc("GET /api/v2/update/check", func(w http.ResponseWriter, r *http.Request) {
+		a.route(w, r, func(r *http.Request) (any, error) { return a.updateCheck() })
+	})
+	mux.HandleFunc("POST /api/v2/update/apply", func(w http.ResponseWriter, r *http.Request) {
+		a.route(w, r, func(r *http.Request) (any, error) { return a.updateApply() })
+	})
 	mux.HandleFunc("GET /api/v2/cyjh/info", func(w http.ResponseWriter, r *http.Request) {
 		a.route(w, r, func(r *http.Request) (any, error) { return a.cyjhInfo(), nil })
 	})

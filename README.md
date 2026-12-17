@@ -1,4 +1,4 @@
-# cPanel 0.9.0
+# cPanel 0.9.1
 
 ## 一键调用
 
@@ -28,14 +28,14 @@ c --api install_cpanel   # 一键安装 cPanel
 c --api bbr_status
 ```
 
-可手动安装快捷命令：`bash sh/cyjh.sh --api install_c`，或在菜单选择「12) 安装 c 快捷命令」。可用环境变量 `CPANEL_C_BIN_DIR`（默认 `/usr/local/bin`）、`CPANEL_C_HOME`（默认 `/usr/local/share/cpanel`）自定义位置；`CPANEL_SKIP_C_INSTALL=1` 可禁用自动安装。
+可手动安装快捷命令：`bash sh/cyjh.sh --api install_c`，或在菜单选择「14) 安装 c 快捷命令」；菜单「12) 更新脚本」拉取最新 cyjh.sh，「13) 卸载 cPanel 面板」停止服务并移除二进制（默认保留数据目录，CPANEL_PURGE_DATA=1 可一并删除）。可用环境变量 `CPANEL_C_BIN_DIR`（默认 `/usr/local/bin`）、`CPANEL_C_HOME`（默认 `/usr/local/share/cpanel`）自定义位置；`CPANEL_SKIP_C_INSTALL=1` 可禁用自动安装。
 
 一个用 Go 标准库编写的服务器管理面板：控制面/执行面分离、统一响应与审计、会话/CSRF/API Key 多轨认证、统一任务与回滚、文件沙箱、Docker/应用/网站/计划任务/备份/防火墙。
 
 - **零第三方依赖**：`go.mod` 只有 `module cpanel` 与 `go 1.23`，全部功能使用 Go 标准库实现。
 - **单个二进制**：`cpanel serve` 同时提供控制面 HTTP 与内嵌 agent（Unix Socket）；也可 `cpanel agent` 独立运行。
 - **内置 Web 面板**：`internal/web/assets` 通过 `go:embed` 打入二进制，无外部 CDN 请求。
-- **版本**：`v0.9.0`（见 `internal/version/version.go` 与 `CHANGELOG.md`）。
+- **版本**：`v0.9.1`（见 `internal/version/version.go` 与 `CHANGELOG.md`）。
 
 ## 功能总览
 
@@ -133,7 +133,7 @@ go build -o cpanel-bin ./cmd/cpanel
 |---|---|
 | `cpanel [serve] [--data DIR] [--addr ADDR] [--home DIR] [--external-agent]` | 启动核心与内嵌 agent（`--external-agent` 表示不内嵌，连接已有 socket） |
 | `cpanel agent [--data DIR] [--addr 127.0.0.1:8099] [--token TOKEN]` | 独立运行 agent（TCP），设置 `--token` 后请求需带 `X-CPanel-Agent-Token` |
-| `cpanel version` | 输出 `cPanel 0.9.0` |
+| `cpanel version` | 输出 `cPanel 0.9.1` |
 | `cpanel user-info [--data DIR]` | 查看面板信息与尚未修改的初始密码 |
 | `cpanel reset-password [--data DIR] [--name admin] [--password PASS]` | 重置密码（为空则随机生成并打印） |
 | `cpanel hashpw [--password PASS]` | 生成 PBKDF2-SHA256 密码哈希 |
@@ -179,6 +179,7 @@ go build -o cpanel-bin ./cmd/cpanel
 - 备份：`GET /api/v2/backups`、`POST /api/v2/backups/create|restore|delete`
 - 防火墙/服务：`GET /api/v2/firewall/ports`、`POST /api/v2/firewall/rule`、`GET /api/v2/services`、`POST /api/v2/services/action`
 - 任务：`GET /api/v2/tasks`
+- 更新：`GET /api/v2/update/check`（检查 GitHub 最新版本）、`POST /api/v2/update/apply`（有更新时自动下载当前架构二进制并替换，systemd 环境自动重启）；面板「面板设置 → 版本更新」提供「检测更新」按钮：无更新提示当前已是最新版本，有更新自动更新。
 
 ## cyjh.sh 脚本调用
 
@@ -231,10 +232,14 @@ bash sh/cyjh.sh --api install_cpanel
 | `service` | `<start|stop|restart|status|enable|disable> <name>` | systemd 服务管理 |
 | `install_docker` | 无 | 安装并启用 Docker |
 | `install_cpanel` | 无 | 下载并安装/升级 cPanel 并配置服务 |
+| `update_script` | 无 | 下载并更新 cyjh.sh 脚本（备份旧版到同目录 .bak） |
+| `uninstall_cpanel` | 无 | 停止并移除 systemd 服务与 cpanel 二进制（CPANEL_PURGE_DATA=1 时删除数据目录） |
+| `install_c` | 无 | 安装/更新终端快捷命令 `c` |
+
 
 ### 安装 cPanel 动作
 
-`install_cpanel` 会自动识别 `x86_64/amd64`、`aarch64/arm64` 架构，从 Release 下载对应二进制（默认 `v0.9.0`）并安装：
+`install_cpanel` 会自动识别 `x86_64/amd64`、`aarch64/arm64` 架构，从 Release 下载对应二进制（默认 `v0.9.1`）并安装：
 
 ```sh
 # 默认安装：/usr/local/bin/cpanel，数据目录 /opt/cpanel/data，端口 8099
@@ -244,8 +249,8 @@ bash sh/cyjh.sh --api install_cpanel
 CPANEL_INSTALL_DIR=/usr/local/bin \
 CPANEL_DATA_DIR=/opt/cpanel/data \
 CPANEL_PORT=8099 \
-CPANEL_VERSION=0.9.0 \
-CPANEL_DOWNLOAD_URL=https://github.com/cchehcrchehch/cpanel/releases/download/v0.9.0/cpanel-linux-arm64 \
+CPANEL_VERSION=0.9.1 \
+CPANEL_DOWNLOAD_URL=https://github.com/cchehcrchehch/cpanel/releases/download/v0.9.1/cpanel-linux-arm64 \
 bash sh/cyjh.sh --api install_cpanel
 
 # 使用本地二进制并跳过启动（测试/离线场景）
@@ -257,7 +262,7 @@ CPANEL_BIN_SRC=./cpanel-bin CPANEL_SKIP_START=1 bash sh/cyjh.sh --api install_cp
 | `CPANEL_INSTALL_DIR` | `/usr/local/bin` | 二进制安装目录（文件名 `cpanel`） |
 | `CPANEL_DATA_DIR` | `/opt/cpanel/data` | 面板数据目录 |
 | `CPANEL_PORT` | `8099` | 监听端口（监听 `0.0.0.0:<port>`） |
-| `CPANEL_VERSION` | `0.9.0` | 下载的 Release 版本 |
+| `CPANEL_VERSION` | `0.9.1` | 下载的 Release 版本 |
 | `CPANEL_DOWNLOAD_URL` | GitHub Release 对应架构资源 | 自定义下载地址 |
 | `CPANEL_BIN_SRC` | 空 | 使用本地二进制，不下载 |
 | `CPANEL_SKIP_START` | 空 | 设为 `1` 时只安装不启动服务 |
@@ -319,7 +324,7 @@ fmt.Println(res["ok"], res["output"])
 cpanel/
 ├── cmd/cpanel/main.go          # CLI 与服务启动、内嵌 agent socket
 ├── internal/
-│   ├── version/                # 名称与版本 0.9.0
+│   ├── version/                # 名称与版本 0.9.1
 │   ├── config/                 # 环境变量/路径
 │   ├── store/                  # 原子 JSON 文档存储
 │   ├── httpx/                  # 统一响应、中间件（Recover/Headers/AccessLog）
@@ -345,7 +350,7 @@ make build   # 生成 cpanel-bin
 
 测试覆盖：密码哈希与策略、API Key 签名/加密、JSON 存储持久化与原子写、文件沙箱（遍历/受保护路径/符号链接逃逸/上传文件名）、Cron 表达式与任务生命周期、行级备份/恢复及恶意归档拦截、任务回滚、WebSocket 帧编解码、core 登录/CSRF/API Key/安全入口/IP 锁定、集群接入密钥编码解析/遥测鉴权/版本冲突/节点资料/降级状态/缓存/接入限流、agent HTTP 路由（监控/文件）。
 
-## v0.9.0 范围说明
+## v0.9.1 范围说明
 
 - 所有功能以单机单管理员（admin）为模型；集群管理为只读概要联邦（中心端主动轮询节点），不包含多主机远程终端/文件代理与通知中心（后续版本可基于现有集群状态与授权模型扩展）。
 - Web 界面采用纯原生 JS/CSS 内嵌实现（浅色/深色双色板），无前端构建链与外部 CDN。

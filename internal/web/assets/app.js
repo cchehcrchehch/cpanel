@@ -242,7 +242,7 @@ function showApp() {
   refreshBrand();
   $('#who').textContent = state.user ? state.user.name : '';
   if ($('#avatar')) $('#avatar').textContent = (state.user && state.user.name ? state.user.name : 'A').slice(0, 1).toUpperCase();
-  $('#foot').textContent = `${state.panelName || 'cPanel'} v${state.version || '0.9.0'} · Go stdlib`;
+  $('#foot').textContent = `${state.panelName || 'cPanel'} v${state.version || '0.9.1'} · Go stdlib`;
   renderSidebar();
   renderTabs();
 }
@@ -2987,6 +2987,12 @@ views.settings = async () => {
             <tr><th>数据目录</th><td><code>${esc(runtime.dataDir)}</code></td></tr>
           </table>
         </div>
+        <div class="card">
+          <h2>版本更新</h2>
+          <div class="muted">当前版本：${esc(runtime.name)} ${esc(runtime.version)}</div>
+          <div class="toolbar"><button id="update-check-btn">检测更新</button><span id="update-status" class="muted"></span></div>
+          <div class="note">点击「检测更新」：若无更新会提示当前已是最新版本；若有更新将自动下载并替换二进制，通过 systemd 安装时自动重启服务。</div>
+        </div>
       </div>
     </div>`;
   const setInitial = {
@@ -3038,6 +3044,34 @@ views.settings = async () => {
       toast('密码已修改，请重新登录');
       setTimeout(showLogin, 800);
     } catch (e) { toast(e.message, true); }
+  };
+  $('#update-check-btn').onclick = async () => {
+    const btn = $('#update-check-btn'), status = $('#update-status');
+    btn.disabled = true; btn.textContent = '检测中…'; status.textContent = '正在检查更新…';
+    try {
+      const r = await api('/update/check');
+      if (!r.hasUpdate) {
+        status.textContent = `当前已是最新版本（v${r.current}）`;
+        toast('当前已是最新版本');
+        await uiInfo('检测更新', `当前已是最新版本：cPanel ${r.current}`);
+      } else {
+        status.textContent = `发现新版本 v${r.latest}，正在自动更新…`;
+        const u = await api('/update/apply', { method: 'POST', body: {} });
+        if (u.updated) {
+          status.textContent = `已更新到 v${u.latest}${u.restartRequired ? '，服务正在重启…' : ''}`;
+          await uiInfo('更新完成', `已自动更新：v${r.current} → v${u.latest}` + (u.restartRequired ? '\n服务将在约 1.5 秒后自动重启，请稍后刷新页面。' : ''));
+          toast(u.restartRequired ? '更新完成，服务正在重启' : '更新完成');
+        } else {
+          status.textContent = u.message || '当前已是最新版本';
+          await uiInfo('检测更新', u.message || '当前已是最新版本');
+        }
+      }
+    } catch (e) {
+      status.textContent = '更新失败：' + e.message;
+      toast(e.message, true);
+    } finally {
+      btn.disabled = false; btn.textContent = '检测更新';
+    }
   };
 };
 

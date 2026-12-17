@@ -647,7 +647,7 @@ install_cpanel() {
     if [ -n "${CPANEL_BIN_SRC:-}" ] && [ -f "${CPANEL_BIN_SRC}" ]; then
         install -m 755 "$CPANEL_BIN_SRC" "$target" || return 1
     else
-        url="${CPANEL_DOWNLOAD_URL:-https://github.com/cchehcrchehch/cpanel/releases/download/v${CPANEL_VERSION:-0.9.0}/${asset}}"
+        url="${CPANEL_DOWNLOAD_URL:-https://github.com/cchehcrchehch/cpanel/releases/download/v${CPANEL_VERSION:-0.9.1}/${asset}}"
         tmp="$(mktemp /tmp/cpanel-download.XXXXXX)" || return 1
         echo "正在下载 cPanel: $url"
         if command -v curl >/dev/null 2>&1; then
@@ -698,6 +698,63 @@ UNIT
     echo "监听地址: http://<服务器IP>:$port/"
     echo "数据目录: $data_dir"
     echo "初始密码见: $data_dir/initial-password.txt"
+}
+
+update_cyjh_script() {
+    local home_dir target tmp url
+    home_dir="${CPANEL_C_HOME:-/usr/local/share/cpanel}"
+    target="$home_dir/cyjh.sh"
+    mkdir -p "$home_dir" || return 1
+    tmp="$(mktemp /tmp/cyjh-update.XXXXXX)" || return 1
+    if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
+        rm -f "$tmp"; echo "需要 curl 或 wget 才能更新脚本"; return 1
+    fi
+    for url in "${CYJH_RAW_URL:-https://raw.githubusercontent.com/cchehcrchehch/cpanel/main/sh/cyjh.sh}" "https://gitee.com/Sddccce/qdpanel/raw/main/sh/cyjh.sh"; do
+        echo "正在更新 cyjh.sh: $url"
+        if command -v curl >/dev/null 2>&1; then
+            curl -fsSL --connect-timeout 15 -o "$tmp" "$url" && break
+        else
+            wget -qO "$tmp" "$url" && break
+        fi
+    done
+    if [ ! -s "$tmp" ] || ! bash -n "$tmp" 2>/dev/null; then
+        rm -f "$tmp"; echo "脚本下载或校验失败，未修改现有脚本"; return 1
+    fi
+    chmod 755 "$tmp"
+    if [ -f "$target" ]; then
+        cp -f "$target" "$target.bak" 2>/dev/null || true
+    fi
+    mv -f "$tmp" "$target" || { rm -f "$tmp"; return 1; }
+    if [ -f "$0" ] && [ "$0" != "$target" ] && [ "$(readlink -f "$0" 2>/dev/null)" != "$(readlink -f "$target" 2>/dev/null)" ]; then
+        cp -f "$target" "$0" 2>/dev/null || true
+    fi
+    install_c_command >/dev/null 2>&1 || true
+    echo "脚本已更新到最新版本: $target"
+}
+
+uninstall_cpanel() {
+    local target data_dir
+    target="${CPANEL_INSTALL_DIR:-/usr/local/bin}/cpanel"
+    data_dir="${CPANEL_DATA_DIR:-/opt/cpanel/data}"
+    if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+        systemctl stop cpanel 2>/dev/null || true
+        systemctl disable cpanel 2>/dev/null || true
+        rm -f /etc/systemd/system/cpanel.service
+        systemctl daemon-reload 2>/dev/null || true
+        echo "已停止并移除 systemd 服务 cpanel"
+    fi
+    pkill -f "$target serve" 2>/dev/null || true
+    if [ -f "$target" ]; then
+        rm -f "$target" && echo "已删除二进制: $target"
+    else
+        echo "未找到已安装的二进制: $target"
+    fi
+    if [ "${CPANEL_PURGE_DATA:-}" = "1" ]; then
+        rm -rf "$data_dir" && echo "已删除数据目录: $data_dir"
+    else
+        echo "已保留数据目录: $data_dir（如需删除请设置 CPANEL_PURGE_DATA=1 后重新执行）"
+    fi
+    echo "cPanel 面板已卸载"
 }
 
 install_c_command() {
@@ -754,6 +811,8 @@ cPanel API (cyjh.sh --api <action> [args...]):
   install_docker
   install_cpanel
   install_c
+  update_script
+  uninstall_cpanel
 EOF
 }
 
@@ -761,7 +820,7 @@ run_api() {
     local action="${1:-}"
     shift || true
     case "$action" in
-        list) echo "system_info update_system clean_system bbr_status bbr_on bbr_off add_swap open_port close_port pkg_install pkg_remove mirror service install_docker install_cpanel install_c" ;;
+        list) echo "system_info update_system clean_system bbr_status bbr_on bbr_off add_swap open_port close_port pkg_install pkg_remove mirror service install_docker install_cpanel install_c update_script uninstall_cpanel" ;;
         system_info) system_info ;;
         update_system) update_system ;;
         clean_system) clean_system ;;
@@ -807,6 +866,8 @@ run_api() {
         install_docker) install_docker ;;
         install_cpanel) install_cpanel ;;
         install_c) install_c_command ;;
+        update_script) update_cyjh_script ;;
+        uninstall_cpanel) uninstall_cpanel ;;
         help|--help|-h|"") api_usage ;;
         *) echo "未知 API 动作: $action"; api_usage; return 2 ;;
     esac
@@ -831,7 +892,9 @@ show_menu() {
     echo "9) 服务管理"
     echo "10) Docker管理"
     echo "11) 安装 cPanel 面板"
-    echo "12) 安装 c 快捷命令"
+    echo "12) 更新脚本"
+    echo "13) 卸载 cPanel 面板"
+    echo "14) 安装 c 快捷命令"
     echo "q) 退出"
     echo "===================="
 }
@@ -888,6 +951,18 @@ while true; do
             install_cpanel
             ;;
         12)
+            update_cyjh_script
+            ;;
+        13)
+            read -r -p "确认卸载 cPanel 面板及服务？(y/N): " answer
+            answer=$(trim "$answer")
+            if [ "$answer" = "y" ] || [ "$answer" = "Y" ]; then
+                uninstall_cpanel
+            else
+                echo "已取消"
+            fi
+            ;;
+        14)
             install_c_command
             ;;
         c|C)

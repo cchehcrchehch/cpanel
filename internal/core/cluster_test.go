@@ -187,7 +187,7 @@ func TestClusterManagementFlow(t *testing.T) {
 	}
 	var tel ClusterTelemetry
 	_ = json.Unmarshal(res.Data, &tel)
-	if tel.Hostname != "fake-node" || tel.NodeID != codeData.NodeID || tel.PanelVersion != "0.9.0" {
+	if tel.Hostname != "fake-node" || tel.NodeID != codeData.NodeID || tel.PanelVersion != "0.9.1" {
 		t.Fatalf("telemetry = %+v", tel)
 	}
 	status, _ = doJSON(t, anon, "GET", srv.URL+"/api/v2/cluster/telemetry", nil, map[string]string{"X-CPanel-Cluster-Token": "bad"})
