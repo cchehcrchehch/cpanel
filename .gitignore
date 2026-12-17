@@ -1,6 +1,7 @@
-web/node_modules/
-web/dist/
-release/
-/qdpanel-full.tar.gz
-*.log
-.DS_Store
+/cpanel-bin
+/data/
+/.smoke/
+/.smoke-cookies
+/.smoke_test.mjs
+*.tmp
+/qdpanel

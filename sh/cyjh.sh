@@ -1,0 +1,784 @@
+#!/bin/bash
+
+if [ "$(id -u)" -ne 0 ]; then
+    echo "请使用 root 权限运行本脚本" >&2
+    exit 1
+fi
+
+trim() {
+    printf '%s' "$1" | tr -d '[:space:]'
+}
+
+fix_dpkg() {
+    pkill -9 -f 'apt|dpkg' 2>/dev/null
+    rm -f /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock
+    DEBIAN_FRONTEND=noninteractive dpkg --configure -a
+}
+
+pkg_install() {
+    if [ $# -eq 0 ]; then
+        echo "未提供软件包参数!"
+        return 1
+    fi
+    for package in "$@"; do
+        if command -v "$package" >/dev/null 2>&1; then
+            echo "$package 已安装"
+            continue
+        fi
+        echo "正在安装 $package ..."
+        if command -v dnf >/dev/null 2>&1; then
+            dnf install -y "$package"
+        elif command -v yum >/dev/null 2>&1; then
+            yum install -y "$package"
+        elif command -v apt-get >/dev/null 2>&1; then
+            DEBIAN_FRONTEND=noninteractive apt-get update -y
+            DEBIAN_FRONTEND=noninteractive apt-get install -y "$package"
+        elif command -v apk >/dev/null 2>&1; then
+            apk add "$package"
+        elif command -v pacman >/dev/null 2>&1; then
+            pacman -S --noconfirm "$package"
+        elif command -v zypper >/dev/null 2>&1; then
+            zypper install -y "$package"
+        elif command -v opkg >/dev/null 2>&1; then
+            opkg install "$package"
+        elif command -v pkg >/dev/null 2>&1; then
+            pkg install -y "$package"
+        else
+            echo "未知的包管理器!"
+            return 1
+        fi
+    done
+}
+
+pkg_remove() {
+    if [ $# -eq 0 ]; then
+        echo "未提供软件包参数!"
+        return 1
+    fi
+    for package in "$@"; do
+        echo "正在卸载 $package ..."
+        if command -v dnf >/dev/null 2>&1; then
+            dnf remove -y "$package"
+        elif command -v yum >/dev/null 2>&1; then
+            yum remove -y "$package"
+        elif command -v apt-get >/dev/null 2>&1; then
+            DEBIAN_FRONTEND=noninteractive apt-get purge -y "$package"
+        elif command -v apk >/dev/null 2>&1; then
+            apk del "$package"
+        elif command -v pacman >/dev/null 2>&1; then
+            pacman -Rns --noconfirm "$package"
+        elif command -v zypper >/dev/null 2>&1; then
+            zypper remove -y "$package"
+        elif command -v opkg >/dev/null 2>&1; then
+            opkg remove "$package"
+        elif command -v pkg >/dev/null 2>&1; then
+            pkg delete -y "$package"
+        else
+            echo "未知的包管理器!"
+            return 1
+        fi
+    done
+}
+
+system_info() {
+    echo "===== 系统信息 ====="
+    if [ -r /etc/os-release ]; then
+        . /etc/os-release
+        echo "系统版本: $PRETTY_NAME"
+    fi
+    echo "Linux版本: $(uname -r)"
+    echo "主机名: $(uname -n)"
+    echo "CPU架构: $(uname -m)"
+    if command -v lscpu >/dev/null 2>&1; then
+        echo "CPU型号: $(lscpu 2>/dev/null | awk -F': +' '/Model name:/ {print $2; exit}')"
+    fi
+    echo "CPU核心数: $(nproc 2>/dev/null || echo 未知)"
+    if command -v free >/dev/null 2>&1; then
+        echo "物理内存: $(free -m 2>/dev/null | awk 'NR==2{printf "%dM/%dM", $3, $2}')"
+        echo "虚拟内存: $(free -m 2>/dev/null | awk 'NR==3{printf "%dM/%dM", $3, $2}')"
+    fi
+    echo "硬盘占用: $(df -h 2>/dev/null | awk '$NF=="/"{printf "%s/%s (%s)", $3, $2, $5}')"
+    echo "系统负载: $(cat /proc/loadavg 2>/dev/null | awk '{print $1, $2, $3}')"
+    echo "TCP拥塞算法: $(sysctl -n net.ipv4.tcp_congestion_control 2>/dev/null)"
+    echo "队列算法: $(sysctl -n net.core.default_qdisc 2>/dev/null)"
+    echo "IP地址: $(hostname -I 2>/dev/null)"
+    echo "DNS地址: $(awk '/^nameserver/{printf "%s ", $2} END {print ""}' /etc/resolv.conf 2>/dev/null)"
+    echo "系统时间: $(date '+%Y-%m-%d %H:%M:%S %Z')"
+    UPTIME=$(uptime -p 2>/dev/null)
+    if [ -z "$UPTIME" ] && [ -r /proc/uptime ]; then
+        read -r up _ < /proc/uptime
+        up=${up%.*}
+        UPTIME="$((up / 3600)) 小时 $(((up % 3600) / 60)) 分钟"
+    fi
+    if [ -z "$UPTIME" ]; then
+        boot=$(who -b 2>/dev/null | awk '{print $3" "$4}')
+        if [ -n "$boot" ]; then
+            boot_s=$(date -d "$boot" +%s 2>/dev/null)
+            now_s=$(date +%s)
+            if [ -n "$boot_s" ] && [ "$now_s" -ge "$boot_s" ]; then
+                up=$((now_s - boot_s))
+                UPTIME="$((up / 3600)) 小时 $(((up % 3600) / 60)) 分钟"
+            fi
+        fi
+    fi
+    echo "运行时间: ${UPTIME:-未知}"
+    echo "===================="
+}
+
+change_mirror() {
+    echo "===== 更换软件源 ====="
+    echo "1) 阿里云"
+    echo "2) 清华大学"
+    echo "3) 中科大"
+    read -r -p "请选择镜像源 [1-3]: " mirror
+    mirror=$(trim "$mirror")
+    case "$mirror" in
+        1) host="mirrors.aliyun.com" ;;
+        2) host="mirrors.tuna.tsinghua.edu.cn" ;;
+        3) host="mirrors.ustc.edu.cn" ;;
+        *)
+            echo "无效选择"
+            return
+            ;;
+    esac
+    if command -v apt-get >/dev/null 2>&1; then
+        for f in /etc/apt/sources.list /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list; do
+            [ -f "$f" ] || continue
+            [ -f "$f.bak" ] || cp "$f" "$f.bak"
+            sed -i -E "s#https?://[^/ ]+/(ubuntu|debian)#http://$host/\1#g" "$f"
+        done
+        apt-get update
+        echo "已更换为 $host"
+    else
+        echo "当前系统不支持自动换源"
+    fi
+    echo "========================"
+}
+
+update_system() {
+    echo "===== 更新系统 ====="
+    if command -v dnf >/dev/null 2>&1; then
+        dnf -y update
+    elif command -v yum >/dev/null 2>&1; then
+        yum -y update
+    elif command -v apt-get >/dev/null 2>&1; then
+        fix_dpkg
+        DEBIAN_FRONTEND=noninteractive apt-get update -y
+        DEBIAN_FRONTEND=noninteractive apt-get full-upgrade -y
+    elif command -v apk >/dev/null 2>&1; then
+        apk update && apk upgrade
+    elif command -v pacman >/dev/null 2>&1; then
+        pacman -Syu --noconfirm
+    elif command -v zypper >/dev/null 2>&1; then
+        zypper refresh && zypper update -y
+    elif command -v opkg >/dev/null 2>&1; then
+        opkg update
+    else
+        echo "未识别的包管理器"
+    fi
+    echo "===================="
+}
+
+clean_system() {
+    echo "===== 系统清理 ====="
+    if command -v dnf >/dev/null 2>&1; then
+        rpm --rebuilddb
+        dnf autoremove -y
+        dnf clean all
+        dnf makecache
+    elif command -v yum >/dev/null 2>&1; then
+        rpm --rebuilddb
+        yum autoremove -y
+        yum clean all
+        yum makecache
+    elif command -v apt-get >/dev/null 2>&1; then
+        fix_dpkg
+        apt-get autoremove --purge -y
+        apt-get clean -y
+        apt-get autoclean -y
+    elif command -v apk >/dev/null 2>&1; then
+        apk cache clean
+        rm -rf /var/cache/apk/*
+        find /var/log -type f -exec sh -c ': > "$1"' _ {} \; 2>/dev/null
+    elif command -v pacman >/dev/null 2>&1; then
+        pacman -Rns $(pacman -Qdtq) --noconfirm 2>/dev/null
+        pacman -Scc --noconfirm
+    elif command -v zypper >/dev/null 2>&1; then
+        zypper clean --all
+        zypper refresh
+    else
+        echo "未识别的包管理器"
+    fi
+    if command -v journalctl >/dev/null 2>&1; then
+        journalctl --rotate >/dev/null 2>&1
+        journalctl --vacuum-time=1s >/dev/null 2>&1
+        journalctl --vacuum-size=500M >/dev/null 2>&1
+    fi
+    echo "清理完成"
+    echo "===================="
+}
+
+tools_menu() {
+    while true; do
+        echo "===== 基础工具 ====="
+        echo "1) 安装软件包"
+        echo "2) 卸载软件包"
+        echo "3) 设置时区"
+        echo "0) 返回上一级"
+        read -r -p "请选择: " sub
+        if [ $? -ne 0 ]; then
+            return
+        fi
+        sub=$(trim "$sub")
+        case "$sub" in
+            1)
+                read -r -p "请输入要安装的软件包(空格分隔多个): " pkgs
+                read -ra pkgs_arr <<< "$pkgs"
+                pkg_install "${pkgs_arr[@]}"
+                ;;
+            2)
+                read -r -p "请输入要卸载的软件包(空格分隔多个): " pkgs
+                read -ra pkgs_arr <<< "$pkgs"
+                pkg_remove "${pkgs_arr[@]}"
+                ;;
+            3)
+                read -r -p "请输入时区(如 Asia/Shanghai): " tz
+                tz=$(trim "$tz")
+                if [ -z "$tz" ] || [ ! -e "/usr/share/zoneinfo/$tz" ]; then
+                    echo "无效的时区"
+                elif grep -q 'Alpine' /etc/issue 2>/dev/null; then
+                    pkg_install tzdata
+                    cp "/usr/share/zoneinfo/$tz" /etc/localtime
+                    hwclock --systohc 2>/dev/null
+                    echo "时区已设置为 $tz"
+                elif command -v timedatectl >/dev/null 2>&1; then
+                    timedatectl set-timezone "$tz"
+                    echo "时区已设置为 $tz"
+                else
+                    ln -sf "/usr/share/zoneinfo/$tz" /etc/localtime
+                    echo "时区已设置为 $tz"
+                fi
+                ;;
+            0)
+                return
+                ;;
+            *)
+                echo "无效选项"
+                ;;
+        esac
+    done
+}
+
+ip6tables_available() {
+    command -v ip6tables >/dev/null 2>&1 && ip6tables -L >/dev/null 2>&1
+}
+
+save_iptables_rules() {
+    mkdir -p /etc/iptables
+    iptables-save > /etc/iptables/rules.v4 2>/dev/null || true
+    if ip6tables_available; then
+        ip6tables-save > /etc/iptables/rules.v6 2>/dev/null || true
+    fi
+}
+
+open_port() {
+    if [ $# -eq 0 ]; then
+        echo "请提供至少一个端口号"
+        return 1
+    fi
+    command -v iptables >/dev/null 2>&1 || pkg_install iptables || return 1
+    local ipv6_ready=false
+    ip6tables_available && ipv6_ready=true
+    local port
+    for port in "$@"; do
+        iptables -D INPUT -p tcp --dport "$port" -j DROP 2>/dev/null
+        iptables -D INPUT -p udp --dport "$port" -j DROP 2>/dev/null
+        if ! iptables -C INPUT -p tcp --dport "$port" -j ACCEPT 2>/dev/null; then
+            iptables -I INPUT 1 -p tcp --dport "$port" -j ACCEPT || return 1
+        fi
+        if ! iptables -C INPUT -p udp --dport "$port" -j ACCEPT 2>/dev/null; then
+            iptables -I INPUT 1 -p udp --dport "$port" -j ACCEPT || return 1
+        fi
+        echo "已打开端口 $port"
+    done
+    if [ "$ipv6_ready" = true ]; then
+        for port in "$@"; do
+            ip6tables -D INPUT -p tcp --dport "$port" -j DROP 2>/dev/null
+            ip6tables -D INPUT -p udp --dport "$port" -j DROP 2>/dev/null
+            if ! ip6tables -C INPUT -p tcp --dport "$port" -j ACCEPT 2>/dev/null; then
+                ip6tables -I INPUT 1 -p tcp --dport "$port" -j ACCEPT || return 1
+            fi
+            if ! ip6tables -C INPUT -p udp --dport "$port" -j ACCEPT 2>/dev/null; then
+                ip6tables -I INPUT 1 -p udp --dport "$port" -j ACCEPT || return 1
+            fi
+        done
+    fi
+    save_iptables_rules
+}
+
+close_port() {
+    if [ $# -eq 0 ]; then
+        echo "请提供至少一个端口号"
+        return 1
+    fi
+    command -v iptables >/dev/null 2>&1 || pkg_install iptables || return 1
+    local ipv6_ready=false
+    ip6tables_available && ipv6_ready=true
+    local port
+    for port in "$@"; do
+        iptables -D INPUT -p tcp --dport "$port" -j ACCEPT 2>/dev/null
+        iptables -D INPUT -p udp --dport "$port" -j ACCEPT 2>/dev/null
+        if ! iptables -C INPUT -p tcp --dport "$port" -j DROP 2>/dev/null; then
+            iptables -I INPUT 1 -p tcp --dport "$port" -j DROP || return 1
+        fi
+        if ! iptables -C INPUT -p udp --dport "$port" -j DROP 2>/dev/null; then
+            iptables -I INPUT 1 -p udp --dport "$port" -j DROP || return 1
+        fi
+        echo "已关闭端口 $port"
+    done
+    iptables -D INPUT -i lo -j ACCEPT 2>/dev/null
+    iptables -I INPUT 1 -i lo -j ACCEPT || return 1
+    if [ "$ipv6_ready" = true ]; then
+        for port in "$@"; do
+            ip6tables -D INPUT -p tcp --dport "$port" -j ACCEPT 2>/dev/null
+            ip6tables -D INPUT -p udp --dport "$port" -j ACCEPT 2>/dev/null
+            if ! ip6tables -C INPUT -p tcp --dport "$port" -j DROP 2>/dev/null; then
+                ip6tables -I INPUT 1 -p tcp --dport "$port" -j DROP || return 1
+            fi
+            if ! ip6tables -C INPUT -p udp --dport "$port" -j DROP 2>/dev/null; then
+                ip6tables -I INPUT 1 -p udp --dport "$port" -j DROP || return 1
+            fi
+        done
+        ip6tables -D INPUT -i lo -j ACCEPT 2>/dev/null
+        ip6tables -I INPUT 1 -i lo -j ACCEPT || return 1
+    fi
+    save_iptables_rules
+}
+
+port_menu() {
+    while true; do
+        echo "===== 端口管理 ====="
+        echo "1) 开放端口"
+        echo "2) 关闭端口"
+        echo "3) 查看防火墙规则"
+        echo "0) 返回上一级"
+        read -r -p "请选择: " sub
+        if [ $? -ne 0 ]; then
+            return
+        fi
+        sub=$(trim "$sub")
+        case "$sub" in
+            1)
+                read -r -p "请输入要开放的端口号(空格分隔多个): " ports
+                read -ra ports_arr <<< "$ports"
+                open_port "${ports_arr[@]}"
+                ;;
+            2)
+                read -r -p "请输入要关闭的端口号(空格分隔多个): " ports
+                read -ra ports_arr <<< "$ports"
+                close_port "${ports_arr[@]}"
+                ;;
+            3)
+                if command -v iptables >/dev/null 2>&1; then
+                    iptables -L INPUT -n --line-numbers
+                else
+                    echo "未安装 iptables"
+                fi
+                ;;
+            0)
+                return
+                ;;
+            *)
+                echo "无效选项"
+                ;;
+        esac
+    done
+}
+
+add_swap() {
+    local new_swap=$1
+    swapoff /swapfile 2>/dev/null
+    rm -f /swapfile
+    if command -v fallocate >/dev/null 2>&1; then
+        fallocate -l "${new_swap}M" /swapfile
+    else
+        dd if=/dev/zero of=/swapfile bs=1M count="$new_swap" status=none
+    fi
+    chmod 600 /swapfile
+    mkswap /swapfile >/dev/null
+    swapon /swapfile
+    sed -i '/\/swapfile/d' /etc/fstab
+    echo "/swapfile swap swap defaults 0 0" >> /etc/fstab
+    echo "虚拟内存大小已调整为 ${new_swap}M"
+}
+
+swap_menu() {
+    while true; do
+        echo "===== 虚拟内存管理 ====="
+        echo "当前虚拟内存: $(free -m 2>/dev/null | awk 'NR==3{printf "%dM/%dM", $3, $2}')"
+        echo "1) 设置虚拟内存"
+        echo "0) 返回上一级"
+        read -r -p "请选择: " sub
+        if [ $? -ne 0 ]; then
+            return
+        fi
+        sub=$(trim "$sub")
+        case "$sub" in
+            1)
+                read -r -p "请输入虚拟内存大小(MB): " size
+                size=$(trim "$size")
+                if [[ "$size" =~ ^[0-9]+$ ]] && [ "$size" -gt 0 ]; then
+                    add_swap "$size"
+                else
+                    echo "请输入有效的数字"
+                fi
+                ;;
+            0)
+                return
+                ;;
+            *)
+                echo "无效选项"
+                ;;
+        esac
+    done
+}
+
+bbr_status() {
+    echo "TCP拥塞控制: $(sysctl -n net.ipv4.tcp_congestion_control 2>/dev/null)"
+    echo "队列算法: $(sysctl -n net.core.default_qdisc 2>/dev/null)"
+}
+
+bbr_on() {
+    local conf="/etc/sysctl.d/99-cyjh-bbr.conf"
+    mkdir -p /etc/sysctl.d
+    printf 'net.core.default_qdisc=fq\nnet.ipv4.tcp_congestion_control=bbr\n' > "$conf"
+    sed -i '/net.ipv4.tcp_congestion_control/d;/net.core.default_qdisc/d' /etc/sysctl.conf 2>/dev/null
+    sysctl -p "$conf" >/dev/null 2>&1 || sysctl --system >/dev/null 2>&1
+}
+
+bbr_off() {
+    rm -f /etc/sysctl.d/99-cyjh-bbr.conf
+    sed -i '/net.ipv4.tcp_congestion_control/d;/net.core.default_qdisc/d' /etc/sysctl.conf 2>/dev/null
+    sysctl --system >/dev/null 2>&1
+}
+
+bbr_menu() {
+    while true; do
+        echo "===== BBR管理 ====="
+        bbr_status
+        echo "1) 开启BBR"
+        echo "2) 关闭BBR"
+        echo "0) 返回上一级"
+        read -r -p "请选择: " sub
+        if [ $? -ne 0 ]; then
+            return
+        fi
+        sub=$(trim "$sub")
+        case "$sub" in
+            1)
+                bbr_on
+                bbr_status
+                ;;
+            2)
+                bbr_off
+                bbr_status
+                ;;
+            0)
+                return
+                ;;
+            *)
+                echo "无效选项"
+                ;;
+        esac
+    done
+}
+
+service_menu() {
+    echo "===== 服务管理 ====="
+    read -r -p "请输入服务名(如 sshd/nginx): " svc
+    svc=$(trim "$svc")
+    if [ -z "$svc" ]; then
+        return
+    fi
+    while true; do
+        echo "===== 服务管理: $svc ====="
+        echo "1) 启动"
+        echo "2) 停止"
+        echo "3) 重启"
+        echo "4) 状态"
+        echo "5) 开机自启"
+        echo "6) 取消开机自启"
+        echo "0) 返回上一级"
+        read -r -p "请选择: " sub
+        if [ $? -ne 0 ]; then
+            return
+        fi
+        sub=$(trim "$sub")
+        case "$sub" in
+            1|2|3|4|5|6)
+                if ! command -v systemctl >/dev/null 2>&1; then
+                    echo "当前系统不支持 systemctl"
+                    continue
+                fi
+                case "$sub" in
+                    1) systemctl start "$svc" ;;
+                    2) systemctl stop "$svc" ;;
+                    3) systemctl restart "$svc" ;;
+                    4) systemctl status "$svc" --no-pager ;;
+                    5) systemctl enable "$svc" ;;
+                    6) systemctl disable "$svc" ;;
+                esac
+                ;;
+            0)
+                return
+                ;;
+            *)
+                echo "无效选项"
+                ;;
+        esac
+    done
+}
+
+install_docker() {
+    if command -v docker >/dev/null 2>&1; then
+        echo "Docker 已安装"
+        return
+    fi
+    if command -v apt-get >/dev/null 2>&1; then
+        DEBIAN_FRONTEND=noninteractive apt-get update -y
+        DEBIAN_FRONTEND=noninteractive apt-get install -y docker.io
+    elif command -v dnf >/dev/null 2>&1; then
+        dnf install -y docker
+    elif command -v yum >/dev/null 2>&1; then
+        yum install -y docker
+    elif command -v apk >/dev/null 2>&1; then
+        apk add docker
+        rc-update add docker default 2>/dev/null
+    elif command -v pacman >/dev/null 2>&1; then
+        pacman -S --noconfirm docker
+    else
+        echo "当前系统不支持自动安装Docker"
+        return 1
+    fi
+    if command -v systemctl >/dev/null 2>&1; then
+        systemctl enable --now docker
+    fi
+}
+
+docker_menu() {
+    while true; do
+        echo "===== Docker管理 ====="
+        if command -v docker >/dev/null 2>&1; then
+            echo "容器数量: $(docker ps -aq 2>/dev/null | wc -l)"
+            echo "镜像数量: $(docker images -q 2>/dev/null | wc -l)"
+        else
+            echo "Docker 未安装"
+        fi
+        echo "1) 安装Docker"
+        echo "2) 查看容器"
+        echo "3) 查看镜像"
+        echo "4) 清理无用容器/镜像/网络/卷"
+        echo "0) 返回上一级"
+        read -r -p "请选择: " sub
+        if [ $? -ne 0 ]; then
+            return
+        fi
+        sub=$(trim "$sub")
+        case "$sub" in
+            1)
+                install_docker
+                ;;
+            2)
+                docker ps -a 2>/dev/null || echo "Docker 未安装"
+                ;;
+            3)
+                docker images 2>/dev/null || echo "Docker 未安装"
+                ;;
+            4)
+                if command -v docker >/dev/null 2>&1; then
+                    docker system prune -af
+                else
+                    echo "Docker 未安装"
+                fi
+                ;;
+            0)
+                return
+                ;;
+            *)
+                echo "无效选项"
+                ;;
+        esac
+    done
+}
+
+change_mirror_host() {
+    local host="$1"
+    case "$host" in
+        aliyun) host="mirrors.aliyun.com" ;;
+        tuna) host="mirrors.tuna.tsinghua.edu.cn" ;;
+        ustc) host="mirrors.ustc.edu.cn" ;;
+        *) echo "无效镜像源: $host"; return 2 ;;
+    esac
+    if ! command -v apt-get >/dev/null 2>&1; then
+        echo "当前系统不支持自动换源"
+        return 1
+    fi
+    for f in /etc/apt/sources.list /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list; do
+        [ -f "$f" ] || continue
+        [ -f "$f.bak" ] || cp "$f" "$f.bak"
+        sed -i -E "s#https?://[^/ ]+/(ubuntu|debian)#http://$host/\1#g" "$f"
+    done
+    apt-get update
+    echo "已更换为 $host"
+}
+
+api_usage() {
+    cat <<'EOF'
+cPanel API (cyjh.sh --api <action> [args...]):
+  list | system_info | update_system | clean_system
+  bbr_status | bbr_on | bbr_off
+  add_swap <MB>
+  open_port <port...> | close_port <port...>
+  pkg_install <pkg...> | pkg_remove <pkg...>
+  mirror <aliyun|tuna|ustc>
+  service <start|stop|restart|status|enable|disable> <name>
+  install_docker
+EOF
+}
+
+run_api() {
+    local action="${1:-}"
+    shift || true
+    case "$action" in
+        list) echo "system_info update_system clean_system bbr_status bbr_on bbr_off add_swap open_port close_port pkg_install pkg_remove mirror service install_docker" ;;
+        system_info) system_info ;;
+        update_system) update_system ;;
+        clean_system) clean_system ;;
+        bbr_status) bbr_status ;;
+        bbr_on) bbr_on; bbr_status ;;
+        bbr_off) bbr_off; bbr_status ;;
+        add_swap)
+            [ $# -eq 1 ] || { echo "usage: add_swap <MB>"; return 2; }
+            add_swap "$1"
+            ;;
+        open_port)
+            [ $# -ge 1 ] || { echo "usage: open_port <port...>"; return 2; }
+            open_port "$@"
+            ;;
+        close_port)
+            [ $# -ge 1 ] || { echo "usage: close_port <port...>"; return 2; }
+            close_port "$@"
+            ;;
+        pkg_install)
+            [ $# -ge 1 ] || { echo "usage: pkg_install <pkg...>"; return 2; }
+            pkg_install "$@"
+            ;;
+        pkg_remove)
+            [ $# -ge 1 ] || { echo "usage: pkg_remove <pkg...>"; return 2; }
+            pkg_remove "$@"
+            ;;
+        mirror)
+            [ $# -eq 1 ] || { echo "usage: mirror <aliyun|tuna|ustc>"; return 2; }
+            change_mirror_host "$1"
+            ;;
+        service)
+            [ $# -eq 2 ] || { echo "usage: service <action> <name>"; return 2; }
+            local act="$1" svc="$2"
+            if ! command -v systemctl >/dev/null 2>&1; then
+                echo "当前系统不支持 systemctl"
+                return 1
+            fi
+            case "$act" in
+                start|stop|restart|status|enable|disable) systemctl "$act" "$svc" --no-pager ;;
+                *) echo "无效服务操作: $act"; return 2 ;;
+            esac
+            ;;
+        install_docker) install_docker ;;
+        help|--help|-h|"") api_usage ;;
+        *) echo "未知 API 动作: $action"; api_usage; return 2 ;;
+    esac
+}
+
+show_menu() {
+    echo "=============================================="
+    echo "  欢迎使用 cyjh 脚本"
+    echo "  输入 c 可快速调出脚本，输入 q 退出"
+    echo "=============================================="
+    echo "===================="
+    echo "       菜单"
+    echo "===================="
+    echo "1) 系统信息查询"
+    echo "2) 更换软件源"
+    echo "3) 更新系统"
+    echo "4) 系统清理"
+    echo "5) 基础工具"
+    echo "6) 端口管理"
+    echo "7) 虚拟内存管理"
+    echo "8) BBR管理"
+    echo "9) 服务管理"
+    echo "10) Docker管理"
+    echo "q) 退出"
+    echo "===================="
+}
+
+if [ "${1:-}" = "--api" ]; then
+    shift
+    run_api "$@"
+    exit $?
+fi
+
+while true; do
+    show_menu
+    if ! read -r -p "请输入选项: " choice; then
+        echo
+        exit 0
+    fi
+    choice=$(trim "$choice")
+    case "$choice" in
+        1)
+            system_info
+            ;;
+        2)
+            change_mirror
+            ;;
+        3)
+            update_system
+            ;;
+        4)
+            clean_system
+            ;;
+        5)
+            tools_menu
+            ;;
+        6)
+            port_menu
+            ;;
+        7)
+            swap_menu
+            ;;
+        8)
+            bbr_menu
+            ;;
+        9)
+            service_menu
+            ;;
+        10)
+            docker_menu
+            ;;
+        c|C)
+            if [ -f "$0" ]; then
+                exec bash "$0" "$@"
+            fi
+            printf '\033[H\033[2J\033[3J'
+            ;;
+        0|q|Q)
+            exit 0
+            ;;
+        "")
+            printf '\033[H\033[2J\033[3J'
+            ;;
+        *)
+            echo "无效选项，请重新输入"
+            ;;
+    esac
+done
