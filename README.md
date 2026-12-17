@@ -24,7 +24,7 @@
 | 备份 | tar.gz 打包/恢复/删除（恢复路径逃逸与符号链接防护），任务化执行 | 1Panel backup |
 | 防火墙/服务 | 系统管理页：进程过滤与 TERM/KILL、监听端口发现与 iptables/nft 规则、systemd 服务列表与启停、只读系统信息与工具箱（主机/内存/Swap/DNS/时区、SSH 配置、网卡、挂载点） | 1Panel firewall/host + kPanel SystemCenter |
 | 任务引擎 | 子步骤 + 超时 + 失败逆序回滚 + 日志文件，支持同步/异步 | 1Panel task |
-| 集群管理 | 本机自动入列；两种接入密钥：**一次性接入密钥**（`cpanel-join-v1.`，5 分钟、仅用一次，失败按 IP 锁定）与 **动态接入密钥**（`cpanel-join-v2.`，可被多个中心重复使用，删除撤销）；均内置节点地址与节点名，中心端只需粘贴一整串密钥；节点令牌哈希鉴权只读遥测；节点资料（显示名称/备注/分组/到期日期/价格）；资源版本乐观锁；10 秒快照缓存与并发合并；online/degraded/offline 状态机；集群汇总（总数/在线率/异常/平均延迟）；授权控制端与动态密钥管理；节点卡片可新窗口打开节点面板；上限 100 节点 / 32 控制端 / 32 动态密钥 | 1Panel frontend + KPanel 集群规范 + qdpanel 动态密钥思路 |
+| 集群管理 | 本机自动入列；两种接入密钥：**一次性接入密钥**（`cpanel-join-v1.`，5 分钟、仅用一次，失败按 IP 锁定）与 **动态接入密钥**（`cpanel-join-v2.`，可被多个中心重复使用，删除撤销）；均内置节点地址与节点名，中心端只需粘贴一整串密钥；节点令牌哈希鉴权只读遥测；节点资料（显示名称/备注/分组/到期日期/价格）；资源版本乐观锁；10 秒快照缓存与并发合并；online/degraded/offline 状态机；集群汇总（总数/在线率/异常/平均延迟）；授权控制端与动态密钥管理；节点卡片可新窗口打开节点面板；上限 100 节点 / 32 控制端 / 32 动态密钥 | 1Panel frontend + KPanel 集群规范 + cPanel 动态密钥思路 |
 | MCP 网关 | `/mcp` JSON-RPC（initialize / tools/list / tools/call），工具：host_status、process_list、services_list、listening_ports、cluster_hosts、containers_list、files_list、cron_list、backups_list | 1Panel MCP |
 | 告警通知（1Panel Pro 等价） | 规则：CPU/内存/磁盘阈值（连续采样、重复间隔、恢复通知）、节点离线、登录失败；渠道：Telegram、飞书、钉钉、企业微信、Webhook（凭据 AES-GCM 加密、不回显）；本地告警历史与逐渠道投递结果；立即检测；后台 30 秒评估 | 1Panel Pro alert + KPanel 通知设计 |
 | cyjh.sh 双向互通 | `sh/cyjh.sh --api` 非交互调度层；面板「系统管理」内嵌脚本工具箱（白名单动作：系统信息、BBR、端口、Swap、软件源、软件包、服务、Docker、系统更新/清理），参数严格校验、无 shell 拼接、历史记录；脚本与面板共享 iptables/sysctl/systemd/apt 真实主机状态 | KPanel 与 kejilion.sh 双端互通方法 |

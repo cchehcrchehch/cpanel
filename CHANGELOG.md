@@ -49,12 +49,12 @@
 - AI 服务商与界面美化：新增常用 API 服务商预设（OpenAI / DeepSeek / 通义千问 / Moonshot / 智谱 / OpenRouter / Groq / 硅基流动 / Anthropic / Gemini / Ollama），自动填充协议与地址；新增手动添加模型 `/api/v2/core/ai/models/create` 及模型池手动模型表单（兼容不提供模型列表接口的服务商）；全局样式美化（卡片层次与标题强调、悬停阴影、表单聚焦环、表格悬浮、统计卡动效、滚动条与移动端适配）。
 - AI 助手与 AI 网关拆分：左侧菜单新增「AI」分组（二级：AI 助手 / AI 网关）；AI 助手页增加内部分区页签（工作台 / 模型服务 / AI 设置）；AI 网关成为独立页面，含接口说明、网关开关/仅 API Key/限流、模型别名、调用统计与最近调用；原「面板设置」中的 API Key 管理迁入 AI 网关页（创建后一次性展示 Secret/Bearer、列表、删除），设置页仅保留面板/密码/运行时。
 - AI 网关完善：新增 OpenAI 兼容 `/api/v2/ai/gateway/v1/responses`（非流式与 SSE 事件流）；Chat Completions 支持 tools 透传与 tool_calls 返回、真实 usage 估算；Bearer 鉴权 `Authorization: Bearer <keyId>:<secret>`（兼容 CPanel-* 签名头与登录会话）；模型别名范围与管理校验（防冲突）；`requireApiKey` 强制 API Key、按身份每分钟限流（Retry-After）、网关停用开关；调用统计（成功/失败/平均耗时/输入输出 tokens/按模型计数）；前端 AI 网关设置、别名管理与统计卡片。
-- 虚拟化（参考 qdpanel kvmx/lxc 与 kPanel VirtualMachines）：KVM 虚拟机列表/启停/重启/暂停/恢复/强制停止/自启/删除定义与存储/快照 CRUD；LXC 容器列表（状态/IP）/创建/启停/重启/冻结/解冻/销毁；能力探测与前端页面，假 virsh/lxc 测试覆盖。
+- 虚拟化（参考 cPanel kvmx/lxc 与 kPanel VirtualMachines）：KVM 虚拟机列表/启停/重启/暂停/恢复/强制停止/自启/删除定义与存储/快照 CRUD；LXC 容器列表（状态/IP）/创建/启停/重启/冻结/解冻/销毁；能力探测与前端页面，假 virsh/lxc 测试覆盖。
 - 告警通知（1Panel Pro 等价，KPanel 通知思路）：规则（CPU/内存/磁盘阈值、连续采样、重复间隔、恢复通知、节点离线、登录失败）；渠道（Telegram/飞书/钉钉/企业微信/Webhook，凭据加密不回显，发送 6s 超时禁重定向）；本地历史与逐渠道投递；后台 30s 评估与立即检测；错误登录异步告警。
 - cyjh.sh 双向互通（KPanel 双端共享真源方法）：脚本新增 `--api <action>` 非交互调度与非交互换源；面板新增 `/cyjh/info`、`/cyjh/run` 白名单桥接（参数严格校验、无 shell 拼接、历史记录）；在「系统管理」内嵌脚本工具箱卡片（不单设菜单）；菜单去掉「应用管理」中间层，改为两级。
 - 交互改良（kPanel 交互为主，1Panel 为辅）：自定义确认/输入/结果弹窗替代原生 confirm/prompt/alert（Escape/遮罩取消、Enter 确认）；文件编辑与面板设置表单未保存变更追踪（有修改才启用保存）；仪表盘手动刷新与页面隐藏暂停轮询；日志关键词实时过滤；侧栏菜单搜索；页签双击刷新；移动端抽屉与全局 Esc 关闭。
 - 深色/浅色主题切换：1Panel 暗色令牌（主色 #3d8eff、背景 #2e313d/#242633）与 kPanel 双色板模式（独立浅/深令牌 + prefers-color-scheme 回退），侧栏底部与登录页可切换并本地持久化。
-- 集群管理（按 KPanel 集群规范深度重写，并吸收 qdpanel 动态密钥/分组/汇总优点）：单状态文件 + 资源版本 `resourceVersion` 乐观锁；**一次性接入密钥**（`cpanel-join-v1.`）与 **动态接入密钥**（`cpanel-join-v2.`，可重复使用、删除撤销，密钥仅存哈希，展示前缀与最近使用）；均内置节点地址/接入凭据/节点名，中心端仅需粘贴一整串密钥；节点资料新增**分组**；GET hosts 返回**集群汇总**（节点总数/在线/降级/离线/平均延迟）；节点卡片可新窗口**打开面板**；旧 url+code 字段兼容；节点令牌哈希存储与只读遥测鉴权（记录最近使用）；10 秒快照缓存与并发刷新合并；online/degraded/offline 状态机；授权控制端/动态密钥管理；上限 100 节点 / 32 控制端 / 32 动态密钥。
+- 集群管理（按 KPanel 集群规范深度重写，并吸收 cPanel 动态密钥/分组/汇总优点）：单状态文件 + 资源版本 `resourceVersion` 乐观锁；**一次性接入密钥**（`cpanel-join-v1.`）与 **动态接入密钥**（`cpanel-join-v2.`，可重复使用、删除撤销，密钥仅存哈希，展示前缀与最近使用）；均内置节点地址/接入凭据/节点名，中心端仅需粘贴一整串密钥；节点资料新增**分组**；GET hosts 返回**集群汇总**（节点总数/在线/降级/离线/平均延迟）；节点卡片可新窗口**打开面板**；旧 url+code 字段兼容；节点令牌哈希存储与只读遥测鉴权（记录最近使用）；10 秒快照缓存与并发刷新合并；online/degraded/offline 状态机；授权控制端/动态密钥管理；上限 100 节点 / 32 控制端 / 32 动态密钥。
 - MCP 网关 `/mcp`：initialize / tools/list / tools/call（host_status、process_list、containers_list、files_list、cron_list、backups_list）。
 - CLI：`serve`、`agent`、`version`、`user-info`、`reset-password`、`hashpw`。
 
