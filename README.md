@@ -62,10 +62,30 @@
 
 ## 快速开始
 
+### 一键调用 cyjh.sh 脚本
+
+```sh
+# 交互菜单（推荐，需要 bash）
+bash <(curl -fsSL https://raw.githubusercontent.com/cchehcrchehch/cpanel/main/sh/cyjh.sh)
+
+# Gitee 备用地址
+bash <(curl -fsSL https://gitee.com/Sddccce/qdpanel/raw/main/sh/cyjh.sh)
+
+# 一键安装 cPanel（非交互，默认安装到 /usr/local/bin/cpanel，端口 8099）
+bash <(curl -fsSL https://raw.githubusercontent.com/cchehcrchehch/cpanel/main/sh/cyjh.sh) --api install_cpanel
+
+# 不支持 process substitution 时先下载再执行
+curl -fsSL -o /tmp/cyjh.sh https://raw.githubusercontent.com/cchehcrchehch/cpanel/main/sh/cyjh.sh
+bash /tmp/cyjh.sh          # 交互菜单
+bash /tmp/cyjh.sh --api install_cpanel
+```
+
+### 本地源码构建
+
 ```sh
 cd cpanel
 go build -o cpanel-bin ./cmd/cpanel
-./cpanel-bin serve --data ./data --addr 127.0.9.0:9999
+./cpanel-bin serve --data ./data --addr 127.0.0.1:9999
 ```
 
 首次启动会生成随机 admin 密码，输出在控制台、并写入 `data/initial-password.txt`：
@@ -75,14 +95,14 @@ go build -o cpanel-bin ./cmd/cpanel
 ./cpanel-bin reset-password --data ./data --password 'your-long-password'
 ```
 
-打开 `http://127.0.9.0:9999/` 登录。建议首次登录后在「设置」中修改密码、按需配置安全入口与 IP 白名单。
+打开 `http://127.0.0.1:9999/` 登录。建议首次登录后在「设置」中修改密码、按需配置安全入口与 IP 白名单。
 
 ### 子命令
 
 | 命令 | 说明 |
 |---|---|
 | `cpanel [serve] [--data DIR] [--addr ADDR] [--home DIR] [--external-agent]` | 启动核心与内嵌 agent（`--external-agent` 表示不内嵌，连接已有 socket） |
-| `cpanel agent [--data DIR] [--addr 127.0.9.0:8099] [--token TOKEN]` | 独立运行 agent（TCP），设置 `--token` 后请求需带 `X-CPanel-Agent-Token` |
+| `cpanel agent [--data DIR] [--addr 127.0.0.1:8099] [--token TOKEN]` | 独立运行 agent（TCP），设置 `--token` 后请求需带 `X-CPanel-Agent-Token` |
 | `cpanel version` | 输出 `cPanel 0.9.0` |
 | `cpanel user-info [--data DIR]` | 查看面板信息与尚未修改的初始密码 |
 | `cpanel reset-password [--data DIR] [--name admin] [--password PASS]` | 重置密码（为空则随机生成并打印） |
@@ -94,7 +114,7 @@ go build -o cpanel-bin ./cmd/cpanel
 |---|---|---|
 | `CPANEL_HOME` | `/opt/cpanel` | 基础目录 |
 | `CPANEL_DATA` | `$CPANEL_HOME/data` | 数据目录 |
-| `CPANEL_ADDR` | `127.0.9.0:9999` | 监听地址 |
+| `CPANEL_ADDR` | `127.0.0.1:9999` | 监听地址 |
 | `CPANEL_SOCKET` | `$CPANEL_DATA/agent.sock` | agent Unix Socket |
 | `CPANEL_FILE_ROOTS` | `/` | 文件管理允许的根（冒号分隔） |
 | `CPANEL_PASSWORD` | （随机生成） | 首次初始化时的 admin 密码 |
