@@ -130,6 +130,139 @@ go build -o cpanel-bin ./cmd/cpanel
 - 防火墙/服务：`GET /api/v2/firewall/ports`、`POST /api/v2/firewall/rule`、`GET /api/v2/services`、`POST /api/v2/services/action`
 - 任务：`GET /api/v2/tasks`
 
+## cyjh.sh 脚本调用
+
+`sh/cyjh.sh` 是面板内置的运维脚本，既可直接在服务器上以交互菜单运行，也可通过 `--api` 非交互调用，并能在面板「系统管理」页内直接执行。
+
+### 脚本发现顺序
+
+面板按以下候选路径查找脚本，首个存在的文件生效：
+
+1. 环境变量 `CPANEL_CYJH_SCRIPT` 指定的路径
+2. `<数据目录>/cyjh.sh`、`/opt/cyjh.sh`、`/usr/local/bin/cyjh.sh`、`/root/cyjh.sh`
+3. 可执行文件同目录 `cyjh.sh`、上一级 `sh/cyjh.sh`
+4. 当前目录 `sh/cyjh.sh`、`../sh/cyjh.sh`
+
+### 命令行调用
+
+```sh
+# 查看帮助与动作列表
+bash sh/cyjh.sh --api help
+bash sh/cyjh.sh --api list
+
+# 常用动作
+bash sh/cyjh.sh --api system_info
+bash sh/cyjh.sh --api bbr_status
+bash sh/cyjh.sh --api bbr_on
+bash sh/cyjh.sh --api open_port 80 443
+bash sh/cyjh.sh --api close_port 8080
+bash sh/cyjh.sh --api add_swap 2048
+bash sh/cyjh.sh --api pkg_install curl wget
+bash sh/cyjh.sh --api pkg_remove telnet
+bash sh/cyjh.sh --api mirror tuna
+bash sh/cyjh.sh --api service restart nginx
+bash sh/cyjh.sh --api install_docker
+bash sh/cyjh.sh --api install_cpanel
+```
+
+### 动作与参数
+
+| 动作 | 参数 | 说明 |
+|---|---|---|
+| `list` / `help` | 无 | 列出或显示动作说明 |
+| `system_info` | 无 | 输出系统信息 |
+| `update_system` | 无 | 更新系统软件包 |
+| `clean_system` | 无 | 清理包缓存、journal 等 |
+| `bbr_status` / `bbr_on` / `bbr_off` | 无 | BBR 状态查询、开启、关闭 |
+| `add_swap` | `<MB>`（128-65536） | 设置 `/swapfile` 虚拟内存 |
+| `open_port` / `close_port` | `<port...>`（1-65535） | 用 iptables 放行/关闭 TCP/UDP 端口 |
+| `pkg_install` / `pkg_remove` | `<pkg...>` | 按发行版包管理器安装/卸载软件包 |
+| `mirror` | `aliyun` / `tuna` / `ustc` | 切换 apt 镜像源并执行更新 |
+| `service` | `<start|stop|restart|status|enable|disable> <name>` | systemd 服务管理 |
+| `install_docker` | 无 | 安装并启用 Docker |
+| `install_cpanel` | 无 | 下载并安装/升级 cPanel 并配置服务 |
+
+### 安装 cPanel 动作
+
+`install_cpanel` 会自动识别 `x86_64/amd64`、`aarch64/arm64` 架构，从 Release 下载对应二进制（默认 `v0.9.0`）并安装：
+
+```sh
+# 默认安装：/usr/local/bin/cpanel，数据目录 /opt/cpanel/data，端口 8099
+bash sh/cyjh.sh --api install_cpanel
+
+# 自定义参数示例
+CPANEL_INSTALL_DIR=/usr/local/bin \
+CPANEL_DATA_DIR=/opt/cpanel/data \
+CPANEL_PORT=8099 \
+CPANEL_VERSION=0.9.0 \
+CPANEL_DOWNLOAD_URL=https://github.com/cchehcrchehch/cpanel/releases/download/v0.9.0/cpanel-linux-arm64 \
+bash sh/cyjh.sh --api install_cpanel
+
+# 使用本地二进制并跳过启动（测试/离线场景）
+CPANEL_BIN_SRC=./cpanel-bin CPANEL_SKIP_START=1 bash sh/cyjh.sh --api install_cpanel
+```
+
+| 环境变量 | 默认值 | 说明 |
+|---|---|---|
+| `CPANEL_INSTALL_DIR` | `/usr/local/bin` | 二进制安装目录（文件名 `cpanel`） |
+| `CPANEL_DATA_DIR` | `/opt/cpanel/data` | 面板数据目录 |
+| `CPANEL_PORT` | `8099` | 监听端口（监听 `0.0.0.0:<port>`） |
+| `CPANEL_VERSION` | `0.9.0` | 下载的 Release 版本 |
+| `CPANEL_DOWNLOAD_URL` | GitHub Release 对应架构资源 | 自定义下载地址 |
+| `CPANEL_BIN_SRC` | 空 | 使用本地二进制，不下载 |
+| `CPANEL_SKIP_START` | 空 | 设为 `1` 时只安装不启动服务 |
+
+存在 systemd 时写入 `/etc/systemd/system/cpanel.service` 并 `enable/restart`；否则通过 `nohup` 后台启动，日志写入 `/var/log/cpanel.log`。初始密码位于 `<CPANEL_DATA_DIR>/initial-password.txt`。
+
+### 面板调用接口
+
+「系统管理 → cyjh 脚本工具箱」通过以下两个接口调用脚本（需登录会话 + CSRF，或 API Key 签名）：
+
+- `GET /api/v2/cyjh/info`
+  - 返回 `available`、`scriptPath`、`actions`（动作列表）、`history`（最近 20 次执行记录）。
+- `POST /api/v2/cyjh/run`
+  - 请求体：`{"action":"open_port","args":["80","443"]}`
+  - 返回：`{"action":"open_port","args":["80","443"],"output":"...","ok":true,"durationMs":123}`；失败时包含 `ok:false` 与 `error`。
+
+面板内部由 agent 以固定动作白名单调用 `bash <script> --api <action> [args...]`：所有参数先按动作校验（端口范围、MB 范围、软件包/服务/镜像名白名单等），不经过 shell 字符串拼接，并按动作设置超时（如更新/安装类 600 秒、服务/swap 120 秒、查询类 60 秒），输出超过 256 KiB 自动截断，执行记录保存最近 20 条。
+
+前端（同源页面，使用 `api()` 封装自动携带会话 Cookie 与 `X-CSRF-Token`）：
+
+```js
+// 查询脚本状态与动作
+const info = await api('/cyjh/info');
+
+// 执行动作
+const result = await api('/cyjh/run', {
+  method: 'POST',
+  body: { action: 'open_port', args: ['80', '443'] },
+});
+console.log(result.ok, result.output, result.durationMs);
+```
+
+外部调用（API Key 签名头示例）：
+
+```sh
+TS=$(date +%s)
+SIG=$(printf 'cpanel:%s' "$TS" | openssl dgst -sha256 -hmac "$CPANEL_SECRET" -hex | awk '{print $2}')
+curl -s -X POST http://127.0.0.1:8099/api/v2/cyjh/run \
+  -H 'Content-Type: application/json' \
+  -H "CPanel-Key-ID: $CPANEL_KEY_ID" \
+  -H "CPanel-Timestamp: $TS" \
+  -H "CPanel-Token: $SIG" \
+  -d '{"action":"bbr_status","args":[]}'
+```
+
+Go 调用示例（在 agent 进程内可直接调用 `runCyjh`）：
+
+```go
+res, err := a.runCyjh("add_swap", []string{"2048"})
+if err != nil {
+    // 参数校验失败或脚本未找到
+}
+fmt.Println(res["ok"], res["output"])
+```
+
 ## 目录结构
 
 ```
