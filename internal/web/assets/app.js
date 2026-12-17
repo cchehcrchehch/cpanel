@@ -809,7 +809,7 @@ views.ai = async () => {
           <label class="field">Base URL<input id="ai-pf-url" placeholder="https://api.deepseek.com"></label>
           <div class="grid2">
             <label class="field">API Mode（仅 OpenAI 兼容）<select id="ai-pf-mode"><option value="chat_completions">chat_completions</option><option value="responses">responses</option></select></label>
-            <label class="field">API Key<input id="ai-pf-key" type="password" autocomplete="new-password" placeholder="留空则保留原 Key"></label>
+            <label class="field">API Key<div style="display:flex;gap:6px"><input id="ai-pf-key" type="password" autocomplete="new-password" placeholder="留空则保留原 Key" style="flex:1"><button class="sec" type="button" id="ai-pf-key-toggle">显示</button></div></label>
           </div>
           <label class="field" style="display:flex;align-items:center;gap:8px"><input id="ai-pf-local" type="checkbox" style="width:auto"> 允许内网/HTTP（本地 Ollama 或内网中转）</label>
           <label class="field" style="display:flex;align-items:center;gap:8px"><input id="ai-pf-enabled" type="checkbox" style="width:auto" checked> 启用该服务</label>
@@ -821,6 +821,7 @@ views.ai = async () => {
         <h2>模型池 <span class="badge" id="ai-model-count">0</span></h2>
         <div class="note">同步模型后可启用/停用、设置默认模型；聊天与网关只使用已启用模型；若服务商不支持自动发现模型，可在下方手动添加模型 ID。</div>
         <div class="toolbar"><select id="ai-model-provider"></select><input id="ai-model-id" class="grow" placeholder="模型 ID，如 gpt-4o / claude-3-5-sonnet / llama3"><input id="ai-model-name" placeholder="显示名称（可选）"><button class="sec" id="ai-model-add">添加模型</button></div>
+        <div class="toolbar" style="margin-bottom:8px"><input id="ai-model-search" placeholder="搜索模型 ID 或服务名称…" style="max-width:260px"><span class="muted" id="ai-model-hint"></span></div>
         <div id="ai-models" class="muted">加载中…</div>
       </div>
     </div>
@@ -832,7 +833,8 @@ views.ai = async () => {
         <label class="field">默认模型<select id="ai-set-default"></select></label>
         <label class="field">工具审批模式<select id="ai-set-approval"><option value="manual">manual（写操作全部需确认）</option><option value="auto">auto（安全写操作自动执行，高风险仍需确认）</option></select></label>
       </div>
-      <label class="field">系统提示词<textarea id="ai-set-prompt" rows="2" maxlength="4000"></textarea></label>
+      <label class="field">系统提示词（最多 4000 字）<textarea id="ai-set-prompt" rows="3" maxlength="4000" placeholder="例如：你是服务器运维助手，回答简洁，执行危险操作前先说明风险。"></textarea></label>
+      <div class="toolbar" style="margin-top:-6px"><button class="sec" type="button" id="ai-set-prompt-preset">填入推荐提示词</button><button class="sec" type="button" id="ai-set-prompt-clear">清空提示词</button><span class="muted" id="ai-set-prompt-count">0 / 4000</span></div>
       <div style="display:flex;gap:10px;align-items:flex-end">
         <label class="field" style="width:180px">最大工具步数<input id="ai-set-steps" type="number" min="1" max="16"></label>
         <button id="ai-set-save">保存 AI 设置</button><span id="ai-set-dirty" class="muted"></span>
@@ -844,23 +846,36 @@ views.ai = async () => {
       <h2>AI 工作台</h2>
       <div class="ai-workspace">
         <div class="ai-side">
-          <div class="toolbar"><button id="ai-new-session">新建会话</button><button class="sec" id="ai-archive-toggle">归档</button></div>
-          <input id="ai-session-search" placeholder="搜索会话…" style="width:100%;margin-bottom:8px">
+          <div class="toolbar" style="margin-bottom:8px"><button id="ai-new-session">＋ 新建会话</button><button class="sec" id="ai-archive-toggle">归档</button><span class="spacer"></span><span class="muted" id="ai-session-count">0</span></div>
+          <input id="ai-session-search" placeholder="搜索会话标题或消息…" style="width:100%;margin-bottom:8px">
           <div id="ai-sessions" class="ai-sessions muted">加载中…</div>
         </div>
         <div class="ai-main">
-          <div class="toolbar" style="margin-bottom:8px">
-            <input id="ai-session-title" class="grow" placeholder="会话标题" maxlength="80">
+          <div class="toolbar" style="margin-bottom:6px">
+            <input id="ai-session-title" class="grow" placeholder="会话标题（修改后点击重命名）" maxlength="80">
             <button class="sec" id="ai-session-rename">重命名</button>
             <button class="sec" id="ai-session-pin">置顶</button>
-            <label class="muted" style="display:flex;align-items:center;gap:4px">模型<select id="ai-chat-model"></select></label>
-            <label class="muted" style="display:flex;align-items:center;gap:4px">审批<select id="ai-chat-approval"><option value="manual">manual</option><option value="auto">auto</option></select></label>
           </div>
-          <div id="ai-messages" class="ai-messages"><div class="muted">选择或新建会话开始对话。助手可通过固定工具读取主机状态，写操作需批准后执行。</div></div>
+          <div class="toolbar ai-controls" style="margin-bottom:8px">
+            <label class="muted">模型 <select id="ai-chat-model"></select></label>
+            <label class="muted">审批 <select id="ai-chat-approval"><option value="manual">manual（写操作需确认）</option><option value="auto">auto（安全写操作自动执行）</option></select></label>
+            <span class="spacer"></span>
+            <span class="muted" id="ai-session-msg-count"></span>
+          </div>
+          <div id="ai-messages" class="ai-messages"><div class="ai-welcome"><div class="ai-welcome-title">开始一段新对话</div><div class="muted">选择或新建会话，输入问题或点击下方快捷指令。助手可通过固定工具读取主机状态，写操作需批准后执行。</div></div></div>
+          <div class="ai-quick-prompts" id="ai-quick-prompts">
+            <span class="muted">快捷指令：</span>
+            <button class="sec ai-quick-btn" type="button" data-prompt="查看当前主机状态（CPU、内存、磁盘负载）">主机状态</button>
+            <button class="sec ai-quick-btn" type="button" data-prompt="列出当前运行中的 Docker 容器">容器列表</button>
+            <button class="sec ai-quick-btn" type="button" data-prompt="检查当前监听端口与防火墙规则">监听端口</button>
+            <button class="sec ai-quick-btn" type="button" data-prompt="列出计划任务及其最近运行状态">计划任务</button>
+            <button class="sec ai-quick-btn" type="button" data-prompt="查看最近的备份及结果">最近备份</button>
+          </div>
           <div class="ai-composer">
             <textarea id="ai-input" rows="2" placeholder="描述你要查询或处理的问题…（Enter 发送，Shift+Enter 换行）"></textarea>
             <button id="ai-send">发送</button>
           </div>
+          <div class="muted" style="margin-top:6px;font-size:12px">提示：写操作工具会先请求审批；可在「AI 设置」中配置系统提示词与最大工具步数。</div>
         </div>
       </div>
     </div>
@@ -904,9 +919,13 @@ views.ai = async () => {
     $('#ai-pf-url').value = p ? p.baseUrl : '';
     $('#ai-pf-mode').value = p && p.apiMode ? p.apiMode : 'chat_completions';
     $('#ai-pf-key').value = '';
+    $('#ai-pf-key').type = 'password';
+    $('#ai-pf-key-toggle').textContent = '显示';
     $('#ai-pf-key').placeholder = p && p.apiKeySet ? `已保存 ${p.apiKeyHint || ''}，留空保留` : '输入 API Key';
     $('#ai-pf-local').checked = !!(p && p.local);
     $('#ai-pf-enabled').checked = p ? !!p.enabled : true;
+    $('#ai-pf-mode').disabled = (p ? p.type : 'openai_compatible') !== 'openai_compatible';
+    $('#ai-pf-save').textContent = p ? '保存修改' : '保存服务';
     form.scrollIntoView({ block: 'nearest' });
   };
 
@@ -962,16 +981,20 @@ views.ai = async () => {
   const modelLabelOf = m => `${m.providerName} · ${m.id}${m.name ? ' (' + m.name + ')' : ''}`;
 
   const renderModels = () => {
-    const items = state.aiModels || [];
+    const all = state.aiModels || [];
     const provSel = $('#ai-model-provider');
     if (provSel) {
       const cur = provSel.value;
       provSel.innerHTML = (state.aiProviders || []).map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('') || '<option value="">（请先添加模型服务）</option>';
       if (cur && [...provSel.options].some(o => o.value === cur)) provSel.value = cur;
     }
-    $('#ai-model-count').textContent = String(items.length);
+    $('#ai-model-count').textContent = String(all.length);
+    const mq = ($('#ai-model-search') && $('#ai-model-search').value || '').trim().toLowerCase();
+    const items = !mq ? all : all.filter(m => [m.id, m.name, m.providerName].join(' ').toLowerCase().includes(mq));
+    if ($('#ai-model-hint')) $('#ai-model-hint').textContent = mq ? `匹配 ${items.length} / ${all.length} 个模型` : `已启用 ${all.filter(m => m.enabled).length} / ${all.length}`;
     const box = $('#ai-models');
-    if (!items.length) { box.innerHTML = '<div class="muted">暂无模型，请先添加服务并点击「同步」。</div>'; return; }
+    if (!all.length) { box.innerHTML = '<div class="muted">暂无模型，请先添加服务并点击「同步」。</div>'; return; }
+    if (!items.length) { box.innerHTML = '<div class="muted">没有匹配的模型</div>'; return; }
     box.innerHTML = `<div class="table-wrap"><table><thead><tr><th>服务</th><th>模型</th><th>能力</th><th>状态</th><th></th></tr></thead><tbody>${items.map(m => `<tr>
       <td class="muted">${esc(m.providerName)}</td>
       <td>${esc(m.id)}${m.name ? `<div class="muted">${esc(m.name)}</div>` : ''}</td>
@@ -1018,11 +1041,13 @@ views.ai = async () => {
       const s = state.aiSettings;
       $('#ai-set-approval').value = s.approvalMode || 'manual';
       $('#ai-set-prompt').value = s.systemPrompt || '';
+      if ($('#ai-set-prompt-count')) $('#ai-set-prompt-count').textContent = `${(s.systemPrompt || '').length} / 4000`;
       $('#ai-set-steps').value = s.maxSteps || 8;
     } catch (e) { $('#ai-models').textContent = e.message; }
   };
 
   const renderSessions = items => {
+    if ($('#ai-session-count')) $('#ai-session-count').textContent = String(items.length);
     const box = $('#ai-sessions');
     if (!items.length) { box.textContent = state.aiSessionsArchived ? '暂无归档会话' : '暂无会话'; return; }
     box.innerHTML = items.map(s => `<div class="ai-session ${s.id === state.aiSession ? 'on' : ''}" data-session-id="${esc(s.id)}">
@@ -1071,29 +1096,38 @@ views.ai = async () => {
   const renderMessages = () => {
     const box = $('#ai-messages');
     const s = state.aiDetail;
+    const msgCount = $('#ai-session-msg-count');
     if (!s) {
-      box.innerHTML = '<div class="muted">选择或新建会话开始对话。助手可通过固定工具读取主机状态，写操作需批准后执行。</div>';
+      if (msgCount) msgCount.textContent = '';
+      box.innerHTML = '<div class="ai-welcome"><div class="ai-welcome-title">开始一段新对话</div><div class="muted">选择或新建会话，输入问题或点击下方快捷指令。助手可通过固定工具读取主机状态，写操作需批准后执行。</div></div>';
       return;
     }
+    const messages = s.messages || [];
+    if (msgCount) msgCount.textContent = `${messages.length} 条消息`;
+    const wasAtBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
     let html = '';
-    for (const m of s.messages || []) {
+    messages.forEach((m, mi) => {
       if (m.role === 'user') {
-        html += `<div class="ai-msg user"><div class="ai-bubble">${esc(m.content)}</div></div>`;
+        html += `<div class="ai-msg user"><div class="ai-role">你</div><div class="ai-bubble">${esc(m.content)}</div></div>`;
       } else if (m.role === 'assistant') {
-        if (m.content) html += `<div class="ai-msg assistant ${m.error ? 'error' : ''}"><div class="ai-bubble">${esc(m.content)}</div></div>`;
+        if (m.content) html += `<div class="ai-msg assistant ${m.error ? 'error' : ''}"><div class="ai-msg-head"><span class="ai-role">AI 助手</span><button class="sec ai-copy" type="button" data-copy-msg="${mi}">复制</button></div><div class="ai-bubble">${esc(m.content)}</div></div>`;
         for (const tc of m.toolCalls || []) {
-          html += `<div class="ai-msg assistant"><div class="ai-tool-call"><b>调用工具</b> <code>${esc(tc.name)}</code><pre>${esc(tc.arguments || '{}')}</pre></div></div>`;
+          html += `<div class="ai-msg assistant"><details class="ai-tool-details"><summary><b>调用工具</b> <code>${esc(tc.name)}</code></summary><pre>${esc(tc.arguments || '{}')}</pre></details></div>`;
         }
       } else if (m.role === 'tool') {
         const body = m.content && m.content.length > 4000 ? m.content.slice(0, 4000) + '\n…（预览已截断）' : (m.content || '');
-        html += `<div class="ai-msg tool"><div class="ai-tool-call">工具结果 · <code>${esc(m.name || 'tool')}</code></div><div class="ai-bubble">${esc(body)}</div></div>`;
+        html += `<div class="ai-msg tool"><details class="ai-tool-details"><summary>工具结果 · <code>${esc(m.name || 'tool')}</code></summary><div class="ai-bubble">${esc(body)}</div></details></div>`;
       }
-    }
+    });
     for (const a of s.approvals || []) {
       if (a.status !== 'pending') continue;
       html += `<div class="ai-approval"><b>等待审批：<code>${esc(a.name)}</code></b><pre>${esc(a.arguments || '{}')}</pre><div class="toolbar" style="margin-bottom:0"><button data-approve-call="${esc(a.callId)}" data-approve="1">批准执行</button><button class="sec danger" data-approve-call="${esc(a.callId)}" data-approve="0">拒绝</button></div></div>`;
     }
-    box.innerHTML = html || '<div class="muted">暂无消息</div>';
+    box.innerHTML = html || '<div class="ai-welcome"><div class="ai-welcome-title">暂无消息</div><div class="muted">输入下方内容开始对话，或点击快捷指令。</div></div>';
+    $$('[data-copy-msg]', box).forEach(b => b.onclick = () => {
+      const m = messages[+b.dataset.copyMsg];
+      if (m) copyToClipboard(m.content || '', '回复已复制');
+    });
     $$('[data-approve-call]', box).forEach(b => b.onclick = async () => {
       b.disabled = true;
       try {
@@ -1105,7 +1139,7 @@ views.ai = async () => {
       } catch (e) { toast(e.message, true); }
       finally { b.disabled = false; }
     });
-    box.scrollTop = box.scrollHeight;
+    if (wasAtBottom || messages.length <= 1) box.scrollTop = box.scrollHeight;
   };
 
   const loadSessionDetail = async id => {
@@ -1158,6 +1192,13 @@ views.ai = async () => {
     } catch (e) { toast(e.message, true); }
   };
   $('#ai-pf-cancel').onclick = () => { $('#ai-provider-form').style.display = 'none'; };
+  $('#ai-pf-key-toggle').onclick = () => {
+    const inp = $('#ai-pf-key');
+    const show = inp.type === 'password';
+    inp.type = show ? 'text' : 'password';
+    $('#ai-pf-key-toggle').textContent = show ? '隐藏' : '显示';
+  };
+  $('#ai-pf-type').onchange = () => { $('#ai-pf-mode').disabled = $('#ai-pf-type').value !== 'openai_compatible'; };
   $('#ai-pf-test').onclick = async () => {
     try {
       const payload = providerPayload();
@@ -1201,6 +1242,19 @@ views.ai = async () => {
   ['#ai-set-default', '#ai-set-approval', '#ai-set-prompt', '#ai-set-steps'].forEach(sel => {
     const el = $(sel); if (el) el.addEventListener('input', () => { $('#ai-set-dirty').textContent = '有未保存修改'; });
   });
+  const updatePromptCount = () => {
+    const el = $('#ai-set-prompt'), c = $('#ai-set-prompt-count');
+    if (el && c) c.textContent = `${el.value.length} / 4000`;
+  };
+  $('#ai-set-prompt').addEventListener('input', updatePromptCount);
+  $('#ai-set-prompt-preset').onclick = () => {
+    $('#ai-set-prompt').value = '你是服务器运维助手。回答简洁、准确，优先使用提供的工具查询真实状态；执行写操作前先说明影响和风险，等待管理员审批。';
+    $('#ai-set-prompt').dispatchEvent(new Event('input'));
+  };
+  $('#ai-set-prompt-clear').onclick = () => {
+    $('#ai-set-prompt').value = '';
+    $('#ai-set-prompt').dispatchEvent(new Event('input'));
+  };
 
   $('#ai-archive-toggle').onclick = () => {
     state.aiSessionsArchived = !state.aiSessionsArchived;
@@ -1209,6 +1263,20 @@ views.ai = async () => {
     loadSessions();
   };
   $('#ai-session-search').oninput = () => loadSessions();
+  if ($('#ai-model-search')) $('#ai-model-search').oninput = () => renderModels();
+  $$('[data-prompt]').forEach(b => b.onclick = () => {
+    const input = $('#ai-input');
+    input.value = b.dataset.prompt || '';
+    input.focus();
+    input.dispatchEvent(new Event('input'));
+  });
+  const autoGrowAi = () => {
+    const el = $('#ai-input');
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = Math.min(180, Math.max(60, el.scrollHeight)) + 'px';
+  };
+  $('#ai-input').addEventListener('input', autoGrowAi);
   $('#ai-new-session').onclick = async () => {
     try {
       const sel = $('#ai-chat-model').value;
@@ -1273,6 +1341,7 @@ views.ai = async () => {
     aiAbort = new AbortController();
     btn.textContent = '停止'; btn.disabled = false;
     input.value = '';
+    input.style.height = '';
     try {
       const res = await fetch('/api/v2/core/ai/chat/stream', {
         method: 'POST', credentials: 'same-origin', signal: aiAbort.signal,

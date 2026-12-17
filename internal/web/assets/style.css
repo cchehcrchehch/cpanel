@@ -510,3 +510,17 @@ table tbody tr:hover{background:var(--primary-light-9)}
 #account-modal .modal-box{width:440px;background:var(--bg-white);max-height:90vh;overflow-y:auto}
 #account-modal .field{display:block;margin-top:12px;font-size:13px;color:var(--text-regular)}
 #account-modal .field input{display:block;width:100%;margin-top:6px}
+.ai-role{font-size:11px;color:var(--text-secondary);margin-bottom:1px}
+.ai-msg-head{display:flex;align-items:center;gap:6px;margin-bottom:2px}
+.ai-copy{height:20px;padding:0 6px;font-size:11px}
+.ai-tool-details{font-size:12px;background:var(--bg-white);border:1px dashed var(--border-light);border-radius:4px;padding:6px 8px;word-break:break-word}
+.ai-tool-details summary{cursor:pointer;color:var(--text-regular);outline:none}
+.ai-tool-details summary code{font-family:var(--mono);font-size:11.5px}
+.ai-tool-details pre{white-space:pre-wrap;word-break:break-word;margin:6px 0 0;font-family:var(--mono);font-size:12px}
+.ai-welcome{padding:28px 16px;text-align:center}
+.ai-welcome-title{font-size:15px;font-weight:600;color:var(--text-primary);margin-bottom:6px}
+.ai-quick-prompts{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.ai-quick-btn{height:26px;font-size:12px;padding:0 8px}
+.ai-controls select{max-width:260px;height:30px}
+.ai-sessions{max-height:540px}
+@media (max-width:760px){.ai-workspace{flex-direction:column}.ai-side{width:100%;flex:none;max-height:none}.ai-sessions{max-height:220px}.ai-messages{max-height:420px}.ai-controls{flex-wrap:wrap}}
