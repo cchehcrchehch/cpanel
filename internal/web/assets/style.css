@@ -1,6 +1,7 @@
 /* cPanel Web UI — clean layouts and light/dark token sets */
 
 /* Base tokens */
+:root{
   color-scheme:light;
   --primary:#005eeb;
   --primary-light-1:#196eed;
@@ -506,3 +507,6 @@ table tbody tr:hover{background:var(--primary-light-9)}
 }
 .login-hint{margin-top:12px;font-size:12px;line-height:1.6;color:var(--text-secondary,#666);text-align:center}
 .login-hint code{background:var(--bg-hover,rgba(127,127,127,.12));padding:1px 5px;border-radius:4px}
+#account-modal .modal-box{width:440px;background:var(--bg-white);max-height:90vh;overflow-y:auto}
+#account-modal .field{display:block;margin-top:12px;font-size:13px;color:var(--text-regular)}
+#account-modal .field input{display:block;width:100%;margin-top:6px}
