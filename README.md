@@ -17,6 +17,19 @@ bash <(curl -fsSL https://gitee.com/Sddccce/qdpanel/raw/main/sh/cyjh.sh)
 bash <(curl -fsSL https://gitee.com/Sddccce/qdpanel/raw/main/sh/cyjh.sh) --api install_cpanel
 ```
 
+### 终端快捷命令 `c`
+
+运行脚本时会自动安装快捷命令 `c`：将脚本稳定副本保存到 `/usr/local/share/cpanel/cyjh.sh`，并生成 `/usr/local/bin/c` 包装命令。之后在任意终端直接输入 `c` 即可调出脚本菜单，也支持 `c --api <action>` 直接调用动作：
+
+```sh
+c                        # 打开交互菜单
+c --api list             # 查看全部可用动作
+c --api install_cpanel   # 一键安装 cPanel
+c --api bbr_status
+```
+
+可手动安装快捷命令：`bash sh/cyjh.sh --api install_c`，或在菜单选择「12) 安装 c 快捷命令」。可用环境变量 `CPANEL_C_BIN_DIR`（默认 `/usr/local/bin`）、`CPANEL_C_HOME`（默认 `/usr/local/share/cpanel`）自定义位置；`CPANEL_SKIP_C_INSTALL=1` 可禁用自动安装。
+
 一个用 Go 标准库编写的服务器管理面板：控制面/执行面分离、统一响应与审计、会话/CSRF/API Key 多轨认证、统一任务与回滚、文件沙箱、Docker/应用/网站/计划任务/备份/防火墙。
 
 - **零第三方依赖**：`go.mod` 只有 `module cpanel` 与 `go 1.23`，全部功能使用 Go 标准库实现。

@@ -700,6 +700,47 @@ UNIT
     echo "初始密码见: $data_dir/initial-password.txt"
 }
 
+install_c_command() {
+    local home_dir bin_dir target marker tmp src
+    home_dir="${CPANEL_C_HOME:-/usr/local/share/cpanel}"
+    bin_dir="${CPANEL_C_BIN_DIR:-/usr/local/bin}"
+    target="$bin_dir/c"
+    marker="# cpanel-cyjh-c-shortcut"
+    mkdir -p "$home_dir" "$bin_dir" || return 1
+    src="$0"
+    case "$src" in
+        /dev/fd/*|/proc/*/fd/*) src="" ;;
+    esac
+    if [ -n "$src" ] && [ -f "$src" ]; then
+        cp -f "$src" "$home_dir/cyjh.sh" || return 1
+    else
+        local url="${CYJH_RAW_URL:-https://raw.githubusercontent.com/cchehcrchehch/cpanel/main/sh/cyjh.sh}"
+        if command -v curl >/dev/null 2>&1; then
+            curl -fsSL -o "$home_dir/cyjh.sh" "$url" || return 1
+        elif command -v wget >/dev/null 2>&1; then
+            wget -qO "$home_dir/cyjh.sh" "$url" || return 1
+        else
+            echo "无法保存脚本副本（需要 curl 或 wget）"
+            return 1
+        fi
+    fi
+    chmod 755 "$home_dir/cyjh.sh" || return 1
+    if [ -f "$target" ] && ! grep -qF "$marker" "$target" 2>/dev/null; then
+        cp -f "$target" "$target.bak" 2>/dev/null || true
+        echo "已备份原有 $target -> $target.bak"
+    fi
+    tmp="$(mktemp "${bin_dir}/.c.XXXXXX")" || return 1
+    cat > "$tmp" <<WRAP
+#!/bin/sh
+$marker
+# 在终端输入 c 快速调出 cyjh.sh 脚本（支持 c --api <action> [args...]）
+exec bash "$home_dir/cyjh.sh" "\$@"
+WRAP
+    chmod 755 "$tmp" || { rm -f "$tmp"; return 1; }
+    mv -f "$tmp" "$target" || { rm -f "$tmp"; return 1; }
+    echo "已安装快捷命令: 在终端输入 c 即可调出脚本（$target -> $home_dir/cyjh.sh）"
+}
+
 api_usage() {
     cat <<'EOF'
 cPanel API (cyjh.sh --api <action> [args...]):
@@ -712,6 +753,7 @@ cPanel API (cyjh.sh --api <action> [args...]):
   service <start|stop|restart|status|enable|disable> <name>
   install_docker
   install_cpanel
+  install_c
 EOF
 }
 
@@ -719,7 +761,7 @@ run_api() {
     local action="${1:-}"
     shift || true
     case "$action" in
-        list) echo "system_info update_system clean_system bbr_status bbr_on bbr_off add_swap open_port close_port pkg_install pkg_remove mirror service install_docker install_cpanel" ;;
+        list) echo "system_info update_system clean_system bbr_status bbr_on bbr_off add_swap open_port close_port pkg_install pkg_remove mirror service install_docker install_cpanel install_c" ;;
         system_info) system_info ;;
         update_system) update_system ;;
         clean_system) clean_system ;;
@@ -764,6 +806,7 @@ run_api() {
             ;;
         install_docker) install_docker ;;
         install_cpanel) install_cpanel ;;
+        install_c) install_c_command ;;
         help|--help|-h|"") api_usage ;;
         *) echo "未知 API 动作: $action"; api_usage; return 2 ;;
     esac
@@ -788,9 +831,14 @@ show_menu() {
     echo "9) 服务管理"
     echo "10) Docker管理"
     echo "11) 安装 cPanel 面板"
+    echo "12) 安装 c 快捷命令"
     echo "q) 退出"
     echo "===================="
 }
+
+if [ "${CPANEL_SKIP_C_INSTALL:-}" != "1" ]; then
+    install_c_command >/dev/null 2>&1 || true
+fi
 
 if [ "${1:-}" = "--api" ]; then
     shift
@@ -838,6 +886,9 @@ while true; do
             ;;
         11)
             install_cpanel
+            ;;
+        12)
+            install_c_command
             ;;
         c|C)
             if [ -f "$0" ]; then
