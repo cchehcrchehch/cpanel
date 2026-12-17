@@ -632,6 +632,74 @@ change_mirror_host() {
     echo "已更换为 $host"
 }
 
+install_cpanel() {
+    local arch asset target data_dir port tmp url
+    target="${CPANEL_INSTALL_DIR:-/usr/local/bin}/cpanel"
+    data_dir="${CPANEL_DATA_DIR:-/opt/cpanel/data}"
+    port="${CPANEL_PORT:-8099}"
+    arch="$(uname -m)"
+    case "$arch" in
+        x86_64|amd64) asset="cpanel-linux-amd64" ;;
+        aarch64|arm64) asset="cpanel-linux-arm64" ;;
+        *) echo "不支持的 CPU 架构: $arch"; return 1 ;;
+    esac
+    mkdir -p "$(dirname "$target")" "$data_dir" || return 1
+    if [ -n "${CPANEL_BIN_SRC:-}" ] && [ -f "${CPANEL_BIN_SRC}" ]; then
+        install -m 755 "$CPANEL_BIN_SRC" "$target" || return 1
+    else
+        url="${CPANEL_DOWNLOAD_URL:-https://github.com/cchehcrchehch/cpanel/releases/download/v${CPANEL_VERSION:-0.9.0}/${asset}}"
+        tmp="$(mktemp /tmp/cpanel-download.XXXXXX)" || return 1
+        echo "正在下载 cPanel: $url"
+        if command -v curl >/dev/null 2>&1; then
+            curl -fL --retry 3 --connect-timeout 15 -o "$tmp" "$url" || { rm -f "$tmp"; echo "下载失败"; return 1; }
+        elif command -v wget >/dev/null 2>&1; then
+            wget -O "$tmp" "$url" || { rm -f "$tmp"; echo "下载失败"; return 1; }
+        else
+            rm -f "$tmp"; echo "需要 curl 或 wget 才能下载 cPanel"; return 1
+        fi
+        chmod 755 "$tmp"
+        if ! "$tmp" version >/dev/null 2>&1; then
+            rm -f "$tmp"; echo "下载的二进制无法执行（架构不匹配或文件损坏）"; return 1
+        fi
+        install -m 755 "$tmp" "$target" || { rm -f "$tmp"; return 1; }
+        rm -f "$tmp"
+    fi
+    chmod 755 "$target"
+    echo "已安装: $target ($($target version 2>/dev/null))"
+    if [ "${CPANEL_SKIP_START:-}" = "1" ]; then
+        echo "已跳过服务启动（CPANEL_SKIP_START=1）"
+        return 0
+    fi
+    if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+        cat > /etc/systemd/system/cpanel.service <<UNIT
+[Unit]
+Description=cPanel server management panel
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=$target serve --data "$data_dir" --addr 0.0.0.0:$port
+Restart=on-failure
+RestartSec=3
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+        systemctl daemon-reload
+        systemctl enable cpanel >/dev/null 2>&1
+        systemctl restart cpanel
+        echo "已配置 systemd 服务 cpanel 并启动"
+    else
+        nohup "$target" serve --data "$data_dir" --addr "0.0.0.0:$port" > /var/log/cpanel.log 2>&1 &
+        echo "已后台启动 cPanel，日志: /var/log/cpanel.log"
+    fi
+    echo "监听地址: http://<服务器IP>:$port/"
+    echo "数据目录: $data_dir"
+    echo "初始密码见: $data_dir/initial-password.txt"
+}
+
 api_usage() {
     cat <<'EOF'
 cPanel API (cyjh.sh --api <action> [args...]):
@@ -643,6 +711,7 @@ cPanel API (cyjh.sh --api <action> [args...]):
   mirror <aliyun|tuna|ustc>
   service <start|stop|restart|status|enable|disable> <name>
   install_docker
+  install_cpanel
 EOF
 }
 
@@ -650,7 +719,7 @@ run_api() {
     local action="${1:-}"
     shift || true
     case "$action" in
-        list) echo "system_info update_system clean_system bbr_status bbr_on bbr_off add_swap open_port close_port pkg_install pkg_remove mirror service install_docker" ;;
+        list) echo "system_info update_system clean_system bbr_status bbr_on bbr_off add_swap open_port close_port pkg_install pkg_remove mirror service install_docker install_cpanel" ;;
         system_info) system_info ;;
         update_system) update_system ;;
         clean_system) clean_system ;;
@@ -694,6 +763,7 @@ run_api() {
             esac
             ;;
         install_docker) install_docker ;;
+        install_cpanel) install_cpanel ;;
         help|--help|-h|"") api_usage ;;
         *) echo "未知 API 动作: $action"; api_usage; return 2 ;;
     esac
@@ -717,6 +787,7 @@ show_menu() {
     echo "8) BBR管理"
     echo "9) 服务管理"
     echo "10) Docker管理"
+    echo "11) 安装 cPanel 面板"
     echo "q) 退出"
     echo "===================="
 }
@@ -764,6 +835,9 @@ while true; do
             ;;
         10)
             docker_menu
+            ;;
+        11)
+            install_cpanel
             ;;
         c|C)
             if [ -f "$0" ]; then
