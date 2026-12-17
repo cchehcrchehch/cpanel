@@ -242,7 +242,7 @@ function showApp() {
   refreshBrand();
   $('#who').textContent = state.user ? state.user.name : '';
   if ($('#avatar')) $('#avatar').textContent = (state.user && state.user.name ? state.user.name : 'A').slice(0, 1).toUpperCase();
-  $('#foot').textContent = `${state.panelName || 'cPanel'} v${state.version || '0.0.1'} · Go stdlib`;
+  $('#foot').textContent = `${state.panelName || 'cPanel'} v${state.version || '0.9.0'} · Go stdlib`;
   renderSidebar();
   renderTabs();
 }
@@ -840,7 +840,7 @@ views.ai = async () => {
     siliconflow: { name: '硅基流动', type: 'openai_compatible', baseUrl: 'https://api.siliconflow.cn', apiMode: 'chat_completions', local: false },
     anthropic: { name: 'Anthropic Claude', type: 'anthropic', baseUrl: 'https://api.anthropic.com', apiMode: '', local: false },
     gemini: { name: 'Google Gemini', type: 'gemini', baseUrl: 'https://generativelanguage.googleapis.com', apiMode: '', local: false },
-    ollama: { name: 'Ollama 本地', type: 'ollama', baseUrl: 'http://127.0.0.1:11434', apiMode: '', local: true },
+    ollama: { name: 'Ollama 本地', type: 'ollama', baseUrl: 'http://127.0.9.0:11434', apiMode: '', local: true },
   };
   const applyAiSec = () => {
     ['workspace', 'models', 'settings'].forEach(k => { const el = $('#ai-sec-' + k); if (el) el.style.display = k === aiSec ? '' : 'none'; });
@@ -1592,7 +1592,7 @@ views.databases = async () => {
       <div class="grid2">
         <label class="field">名称<input id="db-name" maxlength="64" placeholder="例如 本地 MySQL"></label>
         <label class="field">类型<select id="db-type"><option value="mysql">MySQL</option><option value="postgres">PostgreSQL</option><option value="redis">Redis</option></select></label>
-        <label class="field">主机<input id="db-host" placeholder="127.0.0.1"></label>
+        <label class="field">主机<input id="db-host" placeholder="127.0.9.0"></label>
         <label class="field">端口（0 用默认）<input id="db-port" type="number" min="0" max="65535" value="3306"></label>
         <label class="field">用户名<input id="db-user" maxlength="64" placeholder="mysql / postgres"></label>
         <label class="field">密码<input id="db-password" type="password" autocomplete="new-password" placeholder="输入密码"></label>
@@ -1614,7 +1614,7 @@ views.databases = async () => {
   };
   $('#db-reset').onclick = () => {
     $('#db-form-title').textContent = '添加数据库连接档案';
-    $('#db-id').value = ''; $('#db-name').value = ''; $('#db-type').value = 'mysql'; $('#db-host').value = '127.0.0.1';
+    $('#db-id').value = ''; $('#db-name').value = ''; $('#db-type').value = 'mysql'; $('#db-host').value = '127.0.9.0';
     $('#db-port').value = 3306; $('#db-user').value = ''; $('#db-password').value = ''; $('#db-password').placeholder = '输入密码';
     $('#db-name-db').value = ''; $('#db-note').value = '';
   };
@@ -2776,7 +2776,7 @@ views.websites = async () => {
         <label class="field">名称（小写字母/数字/-）<input id="site-name" placeholder="my-site"></label>
         <label class="field">域名（多个用空格分隔）<input id="site-domain" placeholder="example.com www.example.com"></label>
         <label class="field">类型<select id="site-type"><option value="proxy">反向代理</option><option value="static">静态目录</option></select></label>
-        <label class="field">上游 URL 或静态目录<input id="site-target" placeholder="http://127.0.0.1:3000 或 /data/www"></label>
+        <label class="field">上游 URL 或静态目录<input id="site-target" placeholder="http://127.0.9.0:3000 或 /data/www"></label>
       </div>
       <div class="toolbar">
         <label style="display:flex;align-items:center;gap:6px"><input id="site-ssl" type="checkbox" style="width:auto"> 启用 HTTPS（自签证书）</label>
