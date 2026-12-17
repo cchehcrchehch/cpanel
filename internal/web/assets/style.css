@@ -1,7 +1,6 @@
-/* cPanel Web UI — 1Panel 2.6.1 layout & tokens + kPanel light/dark token sets:
-   light tokens in :root, dark tokens in html[data-theme="dark"] (1Panel element-dark values),
-   preference stored locally or from prefers-color-scheme. */
-:root{
+/* cPanel Web UI — clean layouts and light/dark token sets */
+
+/* Base tokens */
   color-scheme:light;
   --primary:#005eeb;
   --primary-light-1:#196eed;
@@ -156,7 +155,7 @@ html[data-theme="dark"] .theme-toggle .icon-moon{display:none}
 }
 .login-theme-btn:hover{color:var(--primary);border-color:var(--border-hover);background:var(--bg-white)}
 
-/* ---------- 1Panel-style form controls ---------- */
+/* ---------- form controls ---------- */
 input,select,textarea{
   height:32px;padding:0 11px;border:1px solid var(--border);border-radius:4px;background:var(--input-bg);
   color:var(--text-regular);font:inherit;font-size:14px;min-width:0;transition:border-color .15s;
@@ -183,7 +182,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
 label.field{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--text-regular);margin-bottom:12px}
 label.inline{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--text-regular)}
 
-/* ---------- login page (1Panel layout: 1000x415 centered card, split visual + form) ---------- */
+/* ---------- login page (1000x415 centered card, split visual + form) ---------- */
 .login-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--login-bg)}
 .login-card{
   width:1000px;max-width:100%;min-height:415px;display:grid;grid-template-columns:1fr 1fr;
@@ -486,7 +485,7 @@ table tbody tr:hover{background:var(--primary-light-9)}
   .ai-messages{max-height:360px}
 }
 
-/* modal dialogs (1Panel/Element-style confirm & prompt) */
+/* modal dialogs (confirm & prompt) */
 .modal-root{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px}
 .modal-mask{position:absolute;inset:0;background:rgba(0,0,0,.45)}
 .modal-box{position:relative;z-index:1;width:420px;max-width:100%;background:var(--bg-white);border:1px solid var(--border-light);border-radius:6px;box-shadow:0 8px 30px rgba(0,0,0,.25);padding:18px 20px 16px;animation:fadeTransform .15s ease}

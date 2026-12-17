@@ -1,6 +1,6 @@
-# cPanel 0.0.1
+# cPanel 0.9.0
 
-一个用 Go 标准库编写的服务器管理面板，融合 **1Panel 2.6.1** 与 **kPanel 0.4.0** 的架构思路与功能：控制面/执行面分离、统一响应与审计、会话/CSRF/API Key 多轨认证、统一任务与回滚、文件沙箱、Docker/应用/网站/计划任务/备份/防火墙。
+一个用 Go 标准库编写的服务器管理面板：控制面/执行面分离、统一响应与审计、会话/CSRF/API Key 多轨认证、统一任务与回滚、文件沙箱、Docker/应用/网站/计划任务/备份/防火墙。
 
 - **零第三方依赖**：`go.mod` 只有 `module cpanel` 与 `go 1.23`，全部功能使用 Go 标准库实现。
 - **单个二进制**：`cpanel serve` 同时提供控制面 HTTP 与内嵌 agent（Unix Socket）；也可 `cpanel agent` 独立运行。
@@ -9,28 +9,27 @@
 
 ## 功能总览
 
-| 模块 | 能力 | 来源思路 |
-|---|---|---|
-| 控制面 core | 登录会话、CSRF、安全入口、IP 白名单、登录失败锁定、API Key（HMAC-SHA256 / MD5 签名 + AES-GCM 存储）、操作/登录审计日志、运行时信息 | 1Panel core |
-| agent 执行面 | 通过 Unix Socket 提供业务 API，core 以反向代理转发 `/api/v2/*`（`/api/v2/core/*` 由 core 自行处理） | 1Panel core/agent 拆分 |
-| 主机监控 | CPU/内存/Swap/磁盘/网络/负载/运行时长，30 秒采样并持久化 7 天历史 | 1Panel monitor + kPanel procstats |
-| 文件管理 | 目录浏览/快捷路径/搜索、读取编辑（原子写入并保留权限）、下载上传、新建目录/文件、重命名、权限修改、复制、tar.gz/zip 压缩与解压（防路径穿越与链接）、删除；根目录白名单、受保护路径、符号链接逃逸防护 | 1Panel files + kPanel 安全边界 |
-| 终端 | WebSocket + PTY 多标签会话（可新建/切换/关闭/重连、清屏、resize/粘贴/Ctrl 组合键），core 代理透传 Upgrade | 1Panel terminal + kPanel 多会话 |
-| Docker/容器 | 容器列表/启停/重启/暂停/删除/日志；镜像列表/拉取/删除；网络列表/创建/删除；卷列表/创建/删除；Compose 项目保存/编辑/启动/停止/重启/删除（数据目录隔离，基于 `docker` CLI） | 1Panel container + kPanel Docker |
-| 应用商店 | 内置应用目录（nginx/redis/mysql/postgres/mongo/wordpress），任务化安装/卸载，自动生成随机凭据，失败回滚 | 1Panel app store |
-| 网站 | 静态/反向代理站点注册与编辑，nginx 配置生成与 reload；HTTPS 自签证书（ECDSA P-256，SAN 支持多域名/IP，私钥 0600，域名变更自动重签）、强制 HTTP→HTTPS 跳转、配置查看 | 1Panel website |
-| 数据库 | 数据库连接档案（MySQL / PostgreSQL / Redis，密码 AES-GCM 加密且不回显）、TCP 连通性测试、通过本机 mysql/psql/redis-cli 执行查询（密码仅通过环境变量传递，不进入 argv） | 1Panel database |
-| 计划任务 | 5 字段 Cron 解析（`*`、`*/n`、范围、列表），持久化、启停、立即运行、输出留存 | 1Panel cronjob |
-| 备份 | tar.gz 打包/恢复/删除（恢复路径逃逸与符号链接防护），任务化执行 | 1Panel backup |
-| 防火墙/服务 | 系统管理页：进程过滤与 TERM/KILL、监听端口发现与 iptables/nft 规则、systemd 服务列表与启停、只读系统信息与工具箱（主机/内存/Swap/DNS/时区、SSH 配置、网卡、挂载点） | 1Panel firewall/host + kPanel SystemCenter |
-| 任务引擎 | 子步骤 + 超时 + 失败逆序回滚 + 日志文件，支持同步/异步 | 1Panel task |
-| 集群管理 | 本机自动入列；两种接入密钥：**一次性接入密钥**（`cpanel-join-v1.`，5 分钟、仅用一次，失败按 IP 锁定）与 **动态接入密钥**（`cpanel-join-v2.`，可被多个中心重复使用，删除撤销）；均内置节点地址与节点名，中心端只需粘贴一整串密钥；节点令牌哈希鉴权只读遥测；节点资料（显示名称/备注/分组/到期日期/价格）；资源版本乐观锁；10 秒快照缓存与并发合并；online/degraded/offline 状态机；集群汇总（总数/在线率/异常/平均延迟）；授权控制端与动态密钥管理；节点卡片可新窗口打开节点面板；上限 100 节点 / 32 控制端 / 32 动态密钥 | 1Panel frontend + KPanel 集群规范 + cPanel 动态密钥思路 |
-| MCP 网关 | `/mcp` JSON-RPC（initialize / tools/list / tools/call），工具：host_status、process_list、services_list、listening_ports、cluster_hosts、containers_list、files_list、cron_list、backups_list | 1Panel MCP |
-| 告警通知（1Panel Pro 等价） | 规则：CPU/内存/磁盘阈值（连续采样、重复间隔、恢复通知）、节点离线、登录失败；渠道：Telegram、飞书、钉钉、企业微信、Webhook（凭据 AES-GCM 加密、不回显）；本地告警历史与逐渠道投递结果；立即检测；后台 30 秒评估 | 1Panel Pro alert + KPanel 通知设计 |
-| cyjh.sh 双向互通 | `sh/cyjh.sh --api` 非交互调度层；面板「系统管理」内嵌脚本工具箱（白名单动作：系统信息、BBR、端口、Swap、软件源、软件包、服务、Docker、系统更新/清理），参数严格校验、无 shell 拼接、历史记录；脚本与面板共享 iptables/sysctl/systemd/apt 真实主机状态 | KPanel 与 kejilion.sh 双端互通方法 |
-| AI 助手 / AI 网关 | **模型服务**：OpenAI 兼容（chat_completions / responses）、Anthropic、Gemini、Ollama；Base URL 安全校验（公网 HTTPS，内网/HTTP 需显式允许，重定向去鉴权）；API Key AES-GCM 加密仅返回末四位；测试连接与模型发现/同步。**模型池**：启用/停用/默认模型/推理/多模态标记。**AI 工作台**：会话持久化（置顶/搜索/重命名/归档/删除）、固定工具注册表（host_status、process_list、services_list、listening_ports、containers_list、cron_list、backups_list、cluster_hosts、files_list，及写工具 process_kill、service_action、firewall_rule）、读工具自动执行、写工具管理员审批（manual/auto，高风险始终确认）、回复与工具结果中的已知 API Key 脱敏、调用审计。**AI 网关**：`GET /api/v2/ai/gateway/v1/models`、`POST /api/v2/ai/gateway/v1/chat/completions`（OpenAI 兼容，支持 stream=true 合成 SSE，API Key 签名或登录会话鉴权），按 `providerId/modelId` 或唯一模型名路由。 | 1Panel AI 工具/模型服务/MCP + kPanel AI 工作台（工具审批/脱敏） |
-| Web 面板 | 1Panel 风格壳层：180px 竖向侧栏、**两级菜单**（概览 → 网站管理 → 数据库 → 应用与容器 → 主机管理 → 集群管理 → AI 助手 → 运维工具 → 日志 → 系统；分组折叠、菜单搜索过滤、当前路径自动展开、收起态图标模式）、卡片页签栏（双击刷新/可关闭）、移动端抽屉、底部栏；深色/浅色主题切换（1Panel 暗色令牌 + kPanel 双色板）；交互：自定义确认/输入/结果弹窗、未保存变更提示与按钮禁用、隐藏页暂停刷新、日志关键词过滤；概览、网站管理、数据库、应用商店、容器、文件管理、终端、系统管理（进程/端口防火墙/服务/系统信息）、集群管理、AI 助手（模型服务/模型池/工作台/网关）、计划任务、备份、日志、设置 | 1Panel 2.6.1 frontend + kPanel 经典菜单顺序与交互风格 |
-
+| 模块 | 能力 |
+|---|---|
+| 控制面 core | 登录会话、CSRF、安全入口、IP 白名单、登录失败锁定、API Key（HMAC-SHA256 / MD5 签名 + AES-GCM 存储）、操作/登录审计日志、运行时信息 |
+| agent 执行面 | 通过 Unix Socket 提供业务 API，core 以反向代理转发 `/api/v2/*`（`/api/v2/core/*` 由 core 自行处理） |
+| 主机监控 | CPU/内存/Swap/磁盘/网络/负载/运行时长，30 秒采样并持久化 7 天历史 |
+| 文件管理 | 目录浏览/快捷路径/搜索、读取编辑（原子写入并保留权限）、下载上传、新建目录/文件、重命名、权限修改、复制、tar.gz/zip 压缩与解压（防路径穿越与链接）、删除；根目录白名单、受保护路径、符号链接逃逸防护 |
+| 终端 | WebSocket + PTY 多标签会话（可新建/切换/关闭/重连、清屏、resize/粘贴/Ctrl 组合键），core 代理透传 Upgrade |
+| Docker/容器 | 容器列表/启停/重启/暂停/删除/日志；镜像列表/拉取/删除；网络列表/创建/删除；卷列表/创建/删除；Compose 项目保存/编辑/启动/停止/重启/删除（数据目录隔离，基于 `docker` CLI） |
+| 应用商店 | 内置应用目录（nginx/redis/mysql/postgres/mongo/wordpress），任务化安装/卸载，自动生成随机凭据，失败回滚 |
+| 网站 | 静态/反向代理站点注册与编辑，nginx 配置生成与 reload；HTTPS 自签证书（ECDSA P-256，SAN 支持多域名/IP，私钥 0600，域名变更自动重签）、强制 HTTP→HTTPS 跳转、配置查看 |
+| 数据库 | 数据库连接档案（MySQL / PostgreSQL / Redis，密码 AES-GCM 加密且不回显）、TCP 连通性测试、通过本机 mysql/psql/redis-cli 执行查询（密码仅通过环境变量传递，不进入 argv） |
+| 计划任务 | 5 字段 Cron 解析（`*`、`*/n`、范围、列表），持久化、启停、立即运行、输出留存 |
+| 备份 | tar.gz 打包/恢复/删除（恢复路径逃逸与符号链接防护），任务化执行 |
+| 防火墙/服务 | 系统管理页：进程过滤与 TERM/KILL、监听端口发现与 iptables/nft 规则、systemd 服务列表与启停、只读系统信息与工具箱（主机/内存/Swap/DNS/时区、SSH 配置、网卡、挂载点） |
+| 任务引擎 | 子步骤 + 超时 + 失败逆序回滚 + 日志文件，支持同步/异步 |
+| 集群管理 | 本机自动入列；两种接入密钥：**一次性接入密钥**（`cpanel-join-v1.`，5 分钟、仅用一次，失败按 IP 锁定）与 **动态接入密钥**（`cpanel-join-v2.`，可被多个中心重复使用，删除撤销）；均内置节点地址与节点名，中心端只需粘贴一整串密钥；节点令牌哈希鉴权只读遥测；节点资料（显示名称/备注/分组/到期日期/价格）；资源版本乐观锁；10 秒快照缓存与并发合并；online/degraded/offline 状态机；集群汇总（总数/在线率/异常/平均延迟）；授权控制端与动态密钥管理；节点卡片可新窗口打开节点面板；上限 100 节点 / 32 控制端 / 32 动态密钥 |
+| MCP 网关 | `/mcp` JSON-RPC（initialize / tools/list / tools/call），工具：host_status、process_list、services_list、listening_ports、cluster_hosts、containers_list、files_list、cron_list、backups_list |
+| 告警通知 | 规则：CPU/内存/磁盘阈值（连续采样、重复间隔、恢复通知）、节点离线、登录失败；渠道：Telegram、飞书、钉钉、企业微信、Webhook（凭据 AES-GCM 加密、不回显）；本地告警历史与逐渠道投递结果；立即检测；后台 30 秒评估 |
+| cyjh.sh 双向互通 | `sh/cyjh.sh --api` 非交互调度层；面板「系统管理」内嵌脚本工具箱（白名单动作：系统信息、BBR、端口、Swap、软件源、软件包、服务、Docker、系统更新/清理），参数严格校验、无 shell 拼接、历史记录；脚本与面板共享 iptables/sysctl/systemd/apt 真实主机状态 |
+| AI 助手 / AI 网关 | **模型服务**：OpenAI 兼容（chat_completions / responses）、Anthropic、Gemini、Ollama；Base URL 安全校验（公网 HTTPS，内网/HTTP 需显式允许，重定向去鉴权）；API Key AES-GCM 加密仅返回末四位；测试连接与模型发现/同步。**模型池**：启用/停用/默认模型/推理/多模态标记。**AI 工作台**：会话持久化（置顶/搜索/重命名/归档/删除）、固定工具注册表（host_status、process_list、services_list、listening_ports、containers_list、cron_list、backups_list、cluster_hosts、files_list，及写工具 process_kill、service_action、firewall_rule）、读工具自动执行、写工具管理员审批（manual/auto，高风险始终确认）、回复与工具结果中的已知 API Key 脱敏、调用审计。**AI 网关**：`GET /api/v2/ai/gateway/v1/models`、`POST /api/v2/ai/gateway/v1/chat/completions`（OpenAI 兼容，支持 stream=true 合成 SSE，API Key 签名或登录会话鉴权），按 `providerId/modelId` 或唯一模型名路由。 |
+| Web 面板 | 180px 竖向侧栏、**两级菜单**（概览 → 网站管理 → 数据库 → 应用与容器 → 主机管理 → 集群管理 → AI 助手 → 运维工具 → 日志 → 系统；分组折叠、菜单搜索过滤、当前路径自动展开、收起态图标模式）、卡片页签栏（双击刷新/可关闭）、移动端抽屉、底部栏；深色/浅色主题切换（浅色/深色双色板）；交互：自定义确认/输入/结果弹窗、未保存变更提示与按钮禁用、隐藏页暂停刷新、日志关键词过滤；概览、网站管理、数据库、应用商店、容器、文件管理、终端、系统管理（进程/端口防火墙/服务/系统信息）、集群管理、AI 助手（模型服务/模型池/工作台/网关）、计划任务、备份、日志、设置 |
 ## 架构
 
 ```
@@ -53,7 +52,7 @@
         └────────────────────────────────────┘
 ```
 
-- **响应约定**：HTTP 200 + `{ "code": 200, "message": "", "data": {...} }`（1Panel 风格）；错误码用于区分 400/401/403/404/429/500。
+- **响应约定**：HTTP 200 + `{ "code": 200, "message": "", "data": {...} }`；错误码用于区分 400/401/403/404/429/500。
 - **认证方式**：
   - 会话 Cookie `cpanel_session`（HttpOnly、SameSite=Lax）+ `X-CSRF-Token`（非安全方法必填）。
   - API Key：`CPanel-Token: hex(HMAC-SHA256(secret, "cpanel:"+timestamp))`，`CPanel-Timestamp`，`CPanel-Key-ID`；同时兼容 `md5("cpanel"+secret+timestamp)`。
@@ -166,7 +165,7 @@ make build   # 生成 cpanel-bin
 ## v0.0.1 范围说明
 
 - 所有功能以单机单管理员（admin）为模型；集群管理为只读概要联邦（中心端主动轮询节点），不包含多主机远程终端/文件代理与通知中心（后续版本可基于现有集群状态与授权模型扩展）。
-- Web 界面采用 1Panel 2.6.1 的布局与视觉规范（浅色/深色双色板），纯原生 JS/CSS 内嵌实现，无前端构建链与外部 CDN。
+- Web 界面采用纯原生 JS/CSS 内嵌实现（浅色/深色双色板），无前端构建链与外部 CDN。
 - Docker / systemd / nginx / iptables 能力按宿主可用性探测，缺失时返回明确提示而不是假装成功。
 - 终端 PTY 仅 Linux 支持；Windows/macOS 构建时终端会返回不支持提示。
 - 密码哈希使用标准库实现的 PBKDF2-SHA256（120000 次），未引入 argon2 依赖。

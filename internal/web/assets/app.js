@@ -42,7 +42,7 @@ function toast(msg, isErr) {
   setTimeout(() => el.remove(), 4000);
 }
 
-/* --- modal dialogs (1Panel-style confirm/prompt; replaces native dialogs) --- */
+/* --- modal dialogs (confirm/prompt; replaces native dialogs) --- */
 
 let modalResolve = null;
 
@@ -105,7 +105,7 @@ function uiInfo(title, message, okText = '知道了') {
   return openModal({ title, message, okText, showCancel: false });
 }
 
-/* --- theme: independent light/dark token sets (kPanel approach), 1Panel dark palette --- */
+/* --- theme: independent light/dark token sets --- */
 
 function currentTheme() {
   return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
@@ -242,7 +242,7 @@ function showApp() {
   refreshBrand();
   $('#who').textContent = state.user ? state.user.name : '';
   if ($('#avatar')) $('#avatar').textContent = (state.user && state.user.name ? state.user.name : 'A').slice(0, 1).toUpperCase();
-  $('#foot').textContent = `${state.panelName || 'cPanel'} v${state.version || '0.0.1'} · Go stdlib · 1Panel + kPanel`;
+  $('#foot').textContent = `${state.panelName || 'cPanel'} v${state.version || '0.0.1'} · Go stdlib`;
   renderSidebar();
   renderTabs();
 }
@@ -254,7 +254,7 @@ function refreshBrand() {
   document.title = name;
 }
 
-/* --- navigation: vertical grouped sidebar (1Panel structure + kPanel clarity) --- */
+/* --- navigation: vertical grouped sidebar --- */
 
 const ICONS = {
   overview: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
@@ -502,11 +502,11 @@ function go(view) {
   });
 }
 
-/* --- cluster (KPanel-style: local node + remote nodes, one-time code) ------- */
+/* --- cluster (local node + remote nodes, one-time code) --- */
 
 const views = {};
 
-/* --- cluster (KPanel model: local node, one-time code, resourceVersion) --- */
+
 
 views.cluster = async () => {
   state.clusterEditing = null;
@@ -744,7 +744,7 @@ views.cluster = async () => {
   state.timer = setInterval(() => { if (!document.hidden && !state.clusterEditing) refreshHosts().catch(() => { }); }, 15000);
 };
 
-/* --- AI assistant & gateway (1Panel AI tools + kPanel workspace ideas) --- */
+/* --- AI assistant & gateway --- */
 
 views.ai = async () => {
   if (!state.aiSessionsArchived) state.aiSessionsArchived = false;
@@ -1354,7 +1354,7 @@ views.dashboard = async () => {
   state.timer = setInterval(() => { if (!document.hidden) refresh(); }, 3000);
 };
 
-/* --- system: processes, listening ports / firewall, services (kPanel/1Panel host tools) --- */
+/* --- system: processes, listening ports / firewall, services --- */
 
 /* --- virtualization: KVM (virsh) and LXC (lxc-*) --- */
 
@@ -1715,7 +1715,7 @@ views.cyjh = async () => {
   await load();
 };
 
-/* --- alert notifications (1Panel Pro alert equivalent) --- */
+/* --- alert notifications --- */
 
 views.alerts = async () => {
   let rules = {}, channels = [], history = [];
@@ -2671,7 +2671,7 @@ views.apps = async () => {
     $('#apps-installed-only').onchange = ev => { onlyInstalled = ev.target.checked; render(); };
     $('#apps-refresh').onclick = () => load().catch(e => toast(e.message, true));
     $('#apps-sync').onclick = async () => {
-      if (!(await uiConfirm('从 Docker 商店（Docker Hub）全量同步应用目录与图标？耗时取决于网络，缺少图标的条目将回退使用 kPanel / 1Panel 风格图标。', '同步 Docker 商店'))) return;
+      if (!(await uiConfirm('从 Docker 商店（Docker Hub）全量同步应用目录与图标？耗时取决于网络，缺少图标的条目将使用内置图标。', '同步 Docker 商店'))) return;
       const btn = $('#apps-sync'); btn.disabled = true; btn.textContent = '同步中…';
       try {
         const r = await api('/apps/sync', { method: 'POST', body: {} });

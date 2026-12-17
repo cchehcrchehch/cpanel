@@ -48,7 +48,7 @@ var (
 )
 
 func init() {
-	// Fallback icons for common kPanel / 1Panel app catalog entries. Docker
+	// Fallback icons for common app catalog entries. Docker
 	// Hub repos without a logo (or when offline) resolve to these built-ins.
 	extra := map[string]struct{ bg, fg, glyph string }{
 		"php": {"#777bb4", "#fff", "Php"}, "node": {"#539e43", "#fff", "Nd"}, "java": {"#f89820", "#fff", "Jv"},
@@ -181,7 +181,7 @@ func (a *Agent) localAppIcon(name string) ([]byte, string, bool) {
 			return b, ext.mime, true
 		}
 	}
-	// Vendor icon dirs (kPanel / 1Panel style app-icons directories, colon separated).
+	// Vendor icon dirs (colon separated).
 	var dirs []string
 	if env := strings.TrimSpace(os.Getenv("CPANEL_VENDOR_ICON_DIRS")); env != "" {
 		dirs = append(dirs, strings.Split(env, string(os.PathListSeparator))...)
@@ -189,8 +189,6 @@ func (a *Agent) localAppIcon(name string) ([]byte, string, bool) {
 	if a.cfg != nil {
 		dirs = append(dirs,
 			filepath.Join(a.cfg.DataDir, "vendor-icons"),
-			filepath.Join(a.cfg.DataDir, "..", "1panel", "app-icons"),
-			filepath.Join(a.cfg.DataDir, "..", "kpanel", "app-icons"),
 		)
 	}
 	for _, d := range dirs {
@@ -397,7 +395,7 @@ func (a *Agent) downloadSyncIcon(base, name, logoURL string, client *http.Client
 }
 
 // syncDockerStore pulls the official Docker Hub library catalog plus icons
-// (falling back to kPanel/1Panel style icons for repos without a logo).
+// (falling back to built-in icons for repos without a logo).
 func (a *Agent) syncDockerStore() (map[string]any, error) {
 	a.appsSyncMu.Lock()
 	defer a.appsSyncMu.Unlock()

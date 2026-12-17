@@ -60,7 +60,7 @@ func run(args []string) error {
 }
 
 func usage() {
-	fmt.Printf(`%s %s — server management panel (1Panel + kPanel features, Go stdlib only)
+	fmt.Printf(`%s %s — server management panel (Go stdlib only)
 
 Usage:
   cpanel [serve] [--data DIR] [--addr ADDR] [--home DIR]
