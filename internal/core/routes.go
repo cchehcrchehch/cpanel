@@ -3,6 +3,7 @@ package core
 import (
 	"io/fs"
 	"net/http"
+	"os"
 	"runtime"
 	"strings"
 	"time"
@@ -29,6 +30,7 @@ func (c *Core) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v2/core/auth/logout", c.protectedHandler(c.handleLogout))
 	mux.HandleFunc("GET /api/v2/core/auth/current", c.protectedHandler(c.handleCurrent))
 	mux.HandleFunc("POST /api/v2/core/auth/password", c.protectedHandler(c.handleChangePassword))
+	mux.HandleFunc("POST /api/v2/core/auth/account", c.protectedHandler(c.handleUpdateAccount))
 	mux.HandleFunc("GET /api/v2/core/settings", c.protectedHandler(c.handleGetSettings))
 	mux.HandleFunc("POST /api/v2/core/settings", c.protectedHandler(c.handleUpdateSettings))
 	mux.HandleFunc("GET /api/v2/core/api-keys", c.protectedHandler(c.handleListKeys))
@@ -280,6 +282,95 @@ func (c *Core) handleChangePassword(w http.ResponseWriter, r *http.Request, actx
 		return
 	}
 	httpx.OK(w, map[string]any{"message": "password changed; please log in again"})
+}
+
+func (c *Core) handleUpdateAccount(w http.ResponseWriter, r *http.Request, actx *authContext) {
+	var req struct {
+		Username    string `json:"username"`
+		NewPassword string `json:"newPassword"`
+	}
+	if err := httpx.Decode(r, 8192, &req); err != nil {
+		httpx.Err(w, http.StatusBadRequest, "invalid request: "+err.Error())
+		return
+	}
+	username := strings.TrimSpace(req.Username)
+	password := req.NewPassword
+	if username == "" && password == "" {
+		httpx.Err(w, http.StatusBadRequest, "请填写新用户名或新密码")
+		return
+	}
+	if username != "" {
+		if len(username) < 3 || len(username) > 32 || strings.Trim(username, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-") != "" {
+			httpx.Err(w, http.StatusBadRequest, "用户名仅支持 3-32 位字母、数字、下划线、点和连字符")
+			return
+		}
+	}
+	if password != "" {
+		if err := auth.CheckPasswordPolicy(password); err != nil {
+			httpx.Err(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
+	c.mu.Lock()
+	idx := -1
+	for i := range c.users {
+		if c.users[i].Name == actx.User {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		c.mu.Unlock()
+		httpx.Err(w, http.StatusUnauthorized, "user not found")
+		return
+	}
+	oldName := c.users[idx].Name
+	newName := oldName
+	if username != "" && username != oldName {
+		for _, u := range c.users {
+			if u.Name == username {
+				c.mu.Unlock()
+				httpx.Err(w, http.StatusBadRequest, "用户名已存在")
+				return
+			}
+		}
+		c.users[idx].Name = username
+		newName = username
+	}
+	if password != "" {
+		hash, err := auth.HashPassword(password)
+		if err != nil {
+			c.mu.Unlock()
+			httpx.Err(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		c.users[idx].PasswordHash = hash
+		c.users[idx].UpdatedAt = time.Now().Unix()
+	}
+	if err := c.store.Set(usersKey, c.users); err != nil {
+		c.mu.Unlock()
+		httpx.Err(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.mu.Unlock()
+	if newName != oldName {
+		c.sessions.RenameUser(oldName, newName)
+	}
+	if password != "" {
+		c.mu.Lock()
+		c.initialPass = ""
+		c.mu.Unlock()
+		_ = os.Remove(c.initialPasswordPath())
+	}
+	msg := "账号信息已更新"
+	if password != "" && newName != oldName {
+		msg = "用户名和密码已更新"
+	} else if password != "" {
+		msg = "密码已更新"
+	} else {
+		msg = "用户名已更新"
+	}
+	httpx.OK(w, map[string]any{"username": newName, "passwordChanged": password != "", "message": msg})
 }
 
 func (c *Core) handleGetSettings(w http.ResponseWriter, r *http.Request, actx *authContext) {

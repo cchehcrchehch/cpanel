@@ -203,6 +203,45 @@ async function boot() {
   showLogin();
 }
 
+function showAccountDialog() {
+  const old = $('#account-modal');
+  if (old) old.remove();
+  const el = document.createElement('div');
+  el.id = 'account-modal';
+  el.className = 'modal-root';
+  el.innerHTML = `<div class="modal-mask"></div>
+    <div class="modal-box">
+      <h3>修改用户名 / 密码</h3>
+      <div class="modal-body">登录成功。可在此修改登录用户名或密码；用户名为选填项，留空保持不变。</div>
+      <label class="field">新用户名（选填）<input id="acct-username" autocomplete="username" placeholder="${esc(state.user && state.user.name ? state.user.name : 'admin')}"></label>
+      <label class="field">新密码（选填，至少 10 位）<input id="acct-password" type="password" autocomplete="new-password" placeholder="留空保持不变"></label>
+      <div class="modal-actions">
+        <button class="sec" id="acct-skip" type="button">稍后</button>
+        <button id="acct-save" type="button">保存修改</button>
+      </div>
+    </div>`;
+  document.body.appendChild(el);
+  const close = () => { el.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+  el.querySelector('.modal-mask').onclick = close;
+  el.querySelector('#acct-skip').onclick = close;
+  el.querySelector('#acct-save').onclick = async () => {
+    const username = el.querySelector('#acct-username').value.trim();
+    const newPassword = el.querySelector('#acct-password').value;
+    if (!username && !newPassword) { toast('请填写新用户名或新密码'); return; }
+    try {
+      const r = await api('/core/auth/account', { method: 'POST', body: { username, newPassword } });
+      if (r.username) state.user = Object.assign({}, state.user, { name: r.username });
+      $('#who').textContent = state.user && state.user.name ? state.user.name : '';
+      if ($('#avatar')) $('#avatar').textContent = ((state.user && state.user.name) || 'A').slice(0, 1).toUpperCase();
+      close();
+      toast(r.message || '账号信息已更新');
+    } catch (e) { toast(e.message, true); }
+  };
+  setTimeout(() => { const inp = el.querySelector('#acct-username'); if (inp) inp.focus(); }, 20);
+}
+
 async function doLogin(ev) {
   ev.preventDefault();
   $('#login-error').textContent = '';
@@ -225,6 +264,7 @@ async function doLogin(ev) {
     $('#login-pass').value = '';
     showApp();
     go('dashboard');
+    showAccountDialog();
   } catch (e) {
     $('#login-error').textContent = e.message;
   }
@@ -242,7 +282,7 @@ function showApp() {
   refreshBrand();
   $('#who').textContent = state.user ? state.user.name : '';
   if ($('#avatar')) $('#avatar').textContent = (state.user && state.user.name ? state.user.name : 'A').slice(0, 1).toUpperCase();
-  $('#foot').textContent = `${state.panelName || 'cPanel'} v${state.version || '0.9.1'} · Go stdlib`;
+  $('#foot').textContent = `${state.panelName || 'cPanel'} v${state.version || '0.9.3'} · Go stdlib`;
   renderSidebar();
   renderTabs();
 }

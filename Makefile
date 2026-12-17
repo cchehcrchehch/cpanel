@@ -1,6 +1,6 @@
 GO ?= go
 BINARY ?= cpanel-bin
-VERSION := $(shell $(GO) run ./cmd/cpanel version 2>/dev/null || echo "cPanel 0.9.1")
+VERSION := $(shell $(GO) run ./cmd/cpanel version 2>/dev/null || echo "cPanel 0.9.3")
 
 .PHONY: all build test vet fmt run clean version
 

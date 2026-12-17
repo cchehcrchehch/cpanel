@@ -94,6 +94,16 @@ func (m *SessionManager) DeleteByUser(userName string) {
 	m.mu.Unlock()
 }
 
+func (m *SessionManager) RenameUser(oldName, newName string) {
+	m.mu.Lock()
+	for _, s := range m.byID {
+		if s.UserName == oldName {
+			s.UserName = newName
+		}
+	}
+	m.mu.Unlock()
+}
+
 func (m *SessionManager) gcLocked(now time.Time) {
 	if len(m.byID) < 512 || now.Sub(m.lastGC) < time.Minute {
 		return

@@ -647,7 +647,7 @@ install_cpanel() {
     if [ -n "${CPANEL_BIN_SRC:-}" ] && [ -f "${CPANEL_BIN_SRC}" ]; then
         install -m 755 "$CPANEL_BIN_SRC" "$target" || return 1
     else
-        url="${CPANEL_DOWNLOAD_URL:-https://github.com/cchehcrchehch/cpanel/releases/download/v${CPANEL_VERSION:-0.9.1}/${asset}}"
+        url="${CPANEL_DOWNLOAD_URL:-https://github.com/cchehcrchehch/cpanel/releases/download/v${CPANEL_VERSION:-0.9.3}/${asset}}"
         tmp="$(mktemp /tmp/cpanel-download.XXXXXX)" || return 1
         echo "正在下载 cPanel: $url"
         if command -v curl >/dev/null 2>&1; then
