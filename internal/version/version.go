@@ -1,6 +1,6 @@
 package version
 
 const (
-	Name    = "QdPanel"
+	Name    = "cPanel"
 	Version = "0.9.0"
 )

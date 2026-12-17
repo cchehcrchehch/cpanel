@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"qdpanel/internal/execx"
+	"cpanel/internal/execx"
 )
 
 type PortInfo struct {

@@ -1,4 +1,4 @@
-# QdPanel 0.0.1
+# cPanel 0.0.1
 
 一个用 Go 标准库编写的服务器管理面板，融合 **1Panel 2.6.1** 与 **kPanel 0.4.0** 的架构思路与功能：控制面/执行面分离、统一响应与审计、会话/CSRF/API Key 多轨认证、统一任务与回滚、文件沙箱、Docker/应用/网站/计划任务/备份/防火墙。
 
@@ -65,15 +65,15 @@
 
 ```sh
 cd cpanel
-go build -o qdpanel ./cmd/qdpanel
-./qdpanel serve --data ./data --addr 127.0.0.1:9999
+go build -o cpanel-bin ./cmd/cpanel
+./cpanel-bin serve --data ./data --addr 127.0.0.1:9999
 ```
 
 首次启动会生成随机 admin 密码，输出在控制台、并写入 `data/initial-password.txt`：
 
 ```sh
-./qdpanel user-info --data ./data     # 查看地址、初始密码
-./qdpanel reset-password --data ./data --password 'your-long-password'
+./cpanel-bin user-info --data ./data     # 查看地址、初始密码
+./cpanel-bin reset-password --data ./data --password 'your-long-password'
 ```
 
 打开 `http://127.0.0.1:9999/` 登录。建议首次登录后在「设置」中修改密码、按需配置安全入口与 IP 白名单。
@@ -84,7 +84,7 @@ go build -o qdpanel ./cmd/qdpanel
 |---|---|
 | `cpanel [serve] [--data DIR] [--addr ADDR] [--home DIR] [--external-agent]` | 启动核心与内嵌 agent（`--external-agent` 表示不内嵌，连接已有 socket） |
 | `cpanel agent [--data DIR] [--addr 127.0.0.1:8099] [--token TOKEN]` | 独立运行 agent（TCP），设置 `--token` 后请求需带 `X-CPanel-Agent-Token` |
-| `cpanel version` | 输出 `QdPanel 0.0.1` |
+| `cpanel version` | 输出 `cPanel 0.0.1` |
 | `cpanel user-info [--data DIR]` | 查看面板信息与尚未修改的初始密码 |
 | `cpanel reset-password [--data DIR] [--name admin] [--password PASS]` | 重置密码（为空则随机生成并打印） |
 | `cpanel hashpw [--password PASS]` | 生成 PBKDF2-SHA256 密码哈希 |
@@ -135,7 +135,7 @@ go build -o qdpanel ./cmd/qdpanel
 
 ```
 cpanel/
-├── cmd/qdpanel/main.go          # CLI 与服务启动、内嵌 agent socket
+├── cmd/cpanel/main.go          # CLI 与服务启动、内嵌 agent socket
 ├── internal/
 │   ├── version/                # 名称与版本 0.0.1
 │   ├── config/                 # 环境变量/路径
@@ -158,7 +158,7 @@ cpanel/
 ```sh
 make test    # go test ./...
 make vet     # go vet ./...
-make build   # 生成 qdpanel
+make build   # 生成 cpanel-bin
 ```
 
 测试覆盖：密码哈希与策略、API Key 签名/加密、JSON 存储持久化与原子写、文件沙箱（遍历/受保护路径/符号链接逃逸/上传文件名）、Cron 表达式与任务生命周期、行级备份/恢复及恶意归档拦截、任务回滚、WebSocket 帧编解码、core 登录/CSRF/API Key/安全入口/IP 锁定、集群接入密钥编码解析/遥测鉴权/版本冲突/节点资料/降级状态/缓存/接入限流、agent HTTP 路由（监控/文件）。

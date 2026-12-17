@@ -19,9 +19,9 @@ import (
 	"sync"
 	"time"
 
-	"qdpanel/internal/auth"
-	"qdpanel/internal/httpx"
-	"qdpanel/internal/version"
+	"cpanel/internal/auth"
+	"cpanel/internal/httpx"
+	"cpanel/internal/version"
 )
 
 const (
@@ -47,7 +47,7 @@ type ClusterHostDetails struct {
 	Price      string `json:"price,omitempty"`      // free text, max 40 chars
 }
 
-// ClusterJoinKey is a reusable node-side join key (QdPanel dynamic key idea):
+// ClusterJoinKey is a reusable node-side join key (cPanel dynamic key idea):
 // it can enroll multiple centers until revoked; only its hash is stored.
 type ClusterJoinKey struct {
 	ID        string `json:"id"`
@@ -937,7 +937,7 @@ func (c *Core) handleClusterEnrollCode(w http.ResponseWriter, r *http.Request, a
 	httpx.OK(w, map[string]any{"code": code, "key": key, "address": nodeURL, "expiresAt": expires.Unix(), "ttlSeconds": int(clusterCodeTTL.Seconds()), "nodeId": c.nodeID})
 }
 
-// --- admin: reusable dynamic join keys (QdPanel dynamic key idea) ------------
+// --- admin: reusable dynamic join keys (cPanel dynamic key idea) ------------
 
 func (c *Core) handleClusterJoinKeys(w http.ResponseWriter, r *http.Request, actx *authContext) {
 	c.clusterMu.Lock()

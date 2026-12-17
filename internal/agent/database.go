@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"qdpanel/internal/auth"
-	"qdpanel/internal/execx"
+	"cpanel/internal/auth"
+	"cpanel/internal/execx"
 )
 
 const (

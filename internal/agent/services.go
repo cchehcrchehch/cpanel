@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"qdpanel/internal/execx"
+	"cpanel/internal/execx"
 )
 
 var serviceNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.@-]{0,127}$`)

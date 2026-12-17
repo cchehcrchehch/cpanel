@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"qdpanel/internal/config"
-	"qdpanel/internal/httpx"
-	"qdpanel/internal/store"
+	"cpanel/internal/config"
+	"cpanel/internal/httpx"
+	"cpanel/internal/store"
 )
 
 func newClusterTestCore(t *testing.T) (*Core, string) {
@@ -158,7 +158,7 @@ func TestClusterManagementFlow(t *testing.T) {
 		t.Fatalf("join key/address = %q / %q", codeData.Key, codeData.Address)
 	}
 	join, err := decodeJoinKey(codeData.Key)
-	if err != nil || join.URL != srv.URL || join.Code != codeData.Code || join.NodeID != codeData.NodeID || join.Name != "QdPanel" {
+	if err != nil || join.URL != srv.URL || join.Code != codeData.Code || join.NodeID != codeData.NodeID || join.Name != "cPanel" {
 		t.Fatalf("decoded join key = %+v, err=%v", join, err)
 	}
 	status, res = doJSON(t, anon, "POST", srv.URL+"/api/v2/cluster/enroll", map[string]string{"code": codeData.Code, "centerName": "TestCenter"}, nil)
@@ -237,7 +237,7 @@ func TestClusterManagementFlow(t *testing.T) {
 	if remote.IsLocal || remote.ID != remoteID || remote.Status != "online" || remote.Telemetry == nil || remote.Telemetry.Hostname != "fake-node" {
 		t.Fatalf("remote host = %+v", remote)
 	}
-	if remote.Name != "QdPanel" || remote.Note != "" || remote.ConsecutiveFailures != 0 {
+	if remote.Name != "cPanel" || remote.Note != "" || remote.ConsecutiveFailures != 0 {
 		t.Fatalf("remote details = %+v", remote)
 	}
 	currentVer := h2.ResourceVersion
@@ -357,7 +357,7 @@ func TestClusterDynamicJoinKeyAndGroup(t *testing.T) {
 		t.Fatalf("created join key = %+v", created)
 	}
 	jk, err := decodeJoinKey(created.Key)
-	if err != nil || jk.V != 2 || jk.AccessKey == "" || jk.URL != srv.URL || jk.Name != "QdPanel" {
+	if err != nil || jk.V != 2 || jk.AccessKey == "" || jk.URL != srv.URL || jk.Name != "cPanel" {
 		t.Fatalf("decoded dynamic key = %+v, err=%v", jk, err)
 	}
 

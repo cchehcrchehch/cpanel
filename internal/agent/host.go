@@ -10,7 +10,7 @@ import (
 	"syscall"
 	"time"
 
-	"qdpanel/internal/version"
+	"cpanel/internal/version"
 )
 
 type HostMonitor struct {

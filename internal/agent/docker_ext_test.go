@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"qdpanel/internal/config"
+	"cpanel/internal/config"
 )
 
 func setupFakeDocker(t *testing.T) (*Agent, string) {

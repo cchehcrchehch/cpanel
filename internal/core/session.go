@@ -4,7 +4,7 @@ import (
 	"sync"
 	"time"
 
-	"qdpanel/internal/auth"
+	"cpanel/internal/auth"
 )
 
 type Session struct {

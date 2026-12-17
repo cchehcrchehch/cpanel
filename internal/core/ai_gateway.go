@@ -11,8 +11,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"qdpanel/internal/auth"
-	"qdpanel/internal/httpx"
+	"cpanel/internal/auth"
+	"cpanel/internal/httpx"
 )
 
 type aiGatewayAlias struct {

@@ -17,10 +17,10 @@ import (
 	"sync"
 	"time"
 
-	"qdpanel/internal/auth"
-	"qdpanel/internal/config"
-	"qdpanel/internal/httpx"
-	"qdpanel/internal/store"
+	"cpanel/internal/auth"
+	"cpanel/internal/config"
+	"cpanel/internal/httpx"
+	"cpanel/internal/store"
 )
 
 type User struct {
@@ -118,7 +118,7 @@ type Core struct {
 
 func defaultSettings() PanelSettings {
 	return PanelSettings{
-		PanelName:         "QdPanel",
+		PanelName:         "cPanel",
 		SessionTimeoutMin: 120,
 		Language:          "zh-CN",
 		Theme:             "light",

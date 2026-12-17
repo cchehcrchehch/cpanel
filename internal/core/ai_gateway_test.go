@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"qdpanel/internal/auth"
+	"cpanel/internal/auth"
 )
 
 func gatewayCall(t *testing.T, method, url, bearer, body string) (int, http.Header, string) {

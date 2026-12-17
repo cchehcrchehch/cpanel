@@ -19,7 +19,7 @@ func FS() fs.FS {
 func Index() []byte {
 	b, err := assets.ReadFile("assets/index.html")
 	if err != nil {
-		return []byte("<!doctype html><title>QdPanel</title><h1>QdPanel UI is missing</h1>")
+		return []byte("<!doctype html><title>cPanel</title><h1>cPanel UI is missing</h1>")
 	}
 	return b
 }

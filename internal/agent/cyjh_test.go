@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"qdpanel/internal/config"
-	"qdpanel/internal/store"
+	"cpanel/internal/config"
+	"cpanel/internal/store"
 )
 
 func TestCyjhBridge(t *testing.T) {

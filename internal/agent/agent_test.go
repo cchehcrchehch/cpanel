@@ -10,8 +10,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"qdpanel/internal/config"
-	"qdpanel/internal/store"
+	"cpanel/internal/config"
+	"cpanel/internal/store"
 )
 
 func callAPI(t *testing.T, client *http.Client, method, url string, body any) (int, map[string]any) {

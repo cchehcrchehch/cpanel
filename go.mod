@@ -1,3 +1,3 @@
-module qdpanel
+module cpanel
 
 go 1.23

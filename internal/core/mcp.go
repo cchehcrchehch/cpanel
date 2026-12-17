@@ -7,8 +7,8 @@ import (
 	"net/url"
 	"strings"
 
-	"qdpanel/internal/httpx"
-	"qdpanel/internal/version"
+	"cpanel/internal/httpx"
+	"cpanel/internal/version"
 )
 
 type mcpRequest struct {
@@ -65,7 +65,7 @@ func (c *Core) handleMCP(w http.ResponseWriter, r *http.Request) {
 		writeJSONRPC(w, http.StatusOK, mcpResult(id, map[string]any{
 			"protocolVersion": "2024-11-05",
 			"capabilities":    map[string]any{"tools": map[string]any{}},
-			"serverInfo":      map[string]any{"name": "QdPanel", "version": version.Version},
+			"serverInfo":      map[string]any{"name": "cPanel", "version": version.Version},
 		}))
 	case "ping":
 		writeJSONRPC(w, http.StatusOK, mcpResult(id, map[string]any{}))

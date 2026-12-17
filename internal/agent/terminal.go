@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"os"
 
-	"qdpanel/internal/httpx"
-	"qdpanel/internal/ptyx"
-	"qdpanel/internal/ws"
+	"cpanel/internal/httpx"
+	"cpanel/internal/ptyx"
+	"cpanel/internal/ws"
 )
 
 func (a *Agent) handleTerminalWS(w http.ResponseWriter, r *http.Request) {

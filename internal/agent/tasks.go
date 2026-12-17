@@ -8,9 +8,9 @@ import (
 	"sync"
 	"time"
 
-	"qdpanel/internal/auth"
-	"qdpanel/internal/config"
-	"qdpanel/internal/store"
+	"cpanel/internal/auth"
+	"cpanel/internal/config"
+	"cpanel/internal/store"
 )
 
 type Step struct {

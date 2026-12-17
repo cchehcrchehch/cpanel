@@ -15,10 +15,10 @@ import (
 	"testing"
 	"time"
 
-	"qdpanel/internal/auth"
-	"qdpanel/internal/config"
-	"qdpanel/internal/httpx"
-	"qdpanel/internal/store"
+	"cpanel/internal/auth"
+	"cpanel/internal/config"
+	"cpanel/internal/httpx"
+	"cpanel/internal/store"
 )
 
 func newAITestCore(t *testing.T) (*Core, string, *atomic.Bool, *atomic.Int32) {

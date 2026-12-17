@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"qdpanel/internal/execx"
+	"cpanel/internal/execx"
 )
 
 type Site struct {
@@ -131,7 +131,7 @@ func generateSelfSignedCert(domain string) ([]byte, []byte, error) {
 	now := time.Now()
 	tmpl := x509.Certificate{
 		SerialNumber: serial,
-		Subject:      pkix.Name{CommonName: cn, Organization: []string{"QdPanel Self-Signed"}},
+		Subject:      pkix.Name{CommonName: cn, Organization: []string{"cPanel Self-Signed"}},
 		NotBefore:    now.Add(-time.Hour),
 		NotAfter:     now.AddDate(1, 0, 0),
 		KeyUsage:     x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,
@@ -301,7 +301,7 @@ func (a *Agent) deleteSite(name string) (map[string]any, error) {
 
 func renderSiteConf(s Site, certPath, keyPath string) string {
 	var b strings.Builder
-	b.WriteString("# managed by QdPanel\n")
+	b.WriteString("# managed by cPanel\n")
 	if s.SSL && s.ForceHTTPS {
 		fmt.Fprintf(&b, "server {\n    listen 80;\n    server_name %s;\n    return 301 https://$host$request_uri;\n}\n\n", s.Domain)
 	}

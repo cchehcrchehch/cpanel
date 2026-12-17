@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"qdpanel/internal/auth"
+	"cpanel/internal/auth"
 )
 
 type AppDef struct {

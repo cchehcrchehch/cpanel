@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"qdpanel/internal/auth"
-	"qdpanel/internal/httpx"
-	"qdpanel/internal/version"
-	"qdpanel/internal/web"
+	"cpanel/internal/auth"
+	"cpanel/internal/httpx"
+	"cpanel/internal/version"
+	"cpanel/internal/web"
 )
 
 func (c *Core) Handler() http.Handler {

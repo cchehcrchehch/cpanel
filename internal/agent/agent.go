@@ -11,9 +11,9 @@ import (
 	"sync"
 	"time"
 
-	"qdpanel/internal/config"
-	"qdpanel/internal/httpx"
-	"qdpanel/internal/store"
+	"cpanel/internal/config"
+	"cpanel/internal/httpx"
+	"cpanel/internal/store"
 )
 
 type APIError struct {

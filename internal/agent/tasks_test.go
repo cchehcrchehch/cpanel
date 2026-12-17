@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"qdpanel/internal/config"
-	"qdpanel/internal/store"
+	"cpanel/internal/config"
+	"cpanel/internal/store"
 )
 
 func TestTaskRollback(t *testing.T) {

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"qdpanel/internal/auth"
-	"qdpanel/internal/httpx"
+	"cpanel/internal/auth"
+	"cpanel/internal/httpx"
 )
 
 func aiPreview(s string, limit int) string {

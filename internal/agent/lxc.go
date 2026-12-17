@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"qdpanel/internal/execx"
+	"cpanel/internal/execx"
 )
 
 var lxcTemplatePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,31}$`)

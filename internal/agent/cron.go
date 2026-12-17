@@ -7,9 +7,9 @@ import (
 	"sync"
 	"time"
 
-	"qdpanel/internal/auth"
-	"qdpanel/internal/execx"
-	"qdpanel/internal/store"
+	"cpanel/internal/auth"
+	"cpanel/internal/execx"
+	"cpanel/internal/store"
 )
 
 type CronJob struct {

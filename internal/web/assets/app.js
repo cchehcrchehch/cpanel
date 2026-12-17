@@ -1,8 +1,8 @@
-/* QdPanel web UI — vanilla JS, no external requests. */
+/* cPanel web UI — vanilla JS, no external requests. */
 'use strict';
 
 const state = {
-  user: null, csrf: '', panelName: 'QdPanel', version: '',
+  user: null, csrf: '', panelName: 'cPanel', version: '',
   entrance: location.pathname !== '/' ? decodeURIComponent(location.pathname.slice(1)) : '',
   view: 'dashboard', timer: null, ws: null,
   openKeys: null, menuQuery: '', sideCollapsed: false, refreshOnVisible: null,
@@ -173,7 +173,7 @@ function showLogin() {
   state.user = null;
   $('#app-view').classList.add('hidden');
   $('#login-view').classList.remove('hidden');
-  $('#login-title').textContent = state.panelName || 'QdPanel';
+  $('#login-title').textContent = state.panelName || 'cPanel';
   fetch('/api/v2/core/auth/settings', { credentials: 'same-origin' })
     .then(r => r.json())
     .then(d => {
@@ -193,7 +193,7 @@ async function boot() {
     if (cur && cur.user) {
       state.user = cur.user;
       state.csrf = cur.csrfToken || '';
-      state.panelName = cur.panelName || 'QdPanel';
+      state.panelName = cur.panelName || 'cPanel';
       state.version = cur.version || '';
       showApp();
       go('dashboard');
@@ -220,7 +220,7 @@ async function doLogin(ev) {
     const d = data.data;
     state.user = d.user;
     state.csrf = d.csrfToken;
-    state.panelName = d.panelName || 'QdPanel';
+    state.panelName = d.panelName || 'cPanel';
     state.version = d.version || '';
     $('#login-pass').value = '';
     showApp();
@@ -242,13 +242,13 @@ function showApp() {
   refreshBrand();
   $('#who').textContent = state.user ? state.user.name : '';
   if ($('#avatar')) $('#avatar').textContent = (state.user && state.user.name ? state.user.name : 'A').slice(0, 1).toUpperCase();
-  $('#foot').textContent = `${state.panelName || 'QdPanel'} v${state.version || '0.0.1'} · Go stdlib · 1Panel + kPanel`;
+  $('#foot').textContent = `${state.panelName || 'cPanel'} v${state.version || '0.0.1'} · Go stdlib · 1Panel + kPanel`;
   renderSidebar();
   renderTabs();
 }
 
 function refreshBrand() {
-  const name = state.panelName || 'QdPanel';
+  const name = state.panelName || 'cPanel';
   if ($('#brand')) $('#brand').textContent = name;
   if ($('#mobile-brand')) $('#mobile-brand').textContent = name;
   document.title = name;
@@ -526,7 +526,7 @@ views.cluster = async () => {
     <div class="grid2">
       <div class="card">
         <h2>添加节点</h2>
-        <div class="note">在另一台 QdPanel 的「集群管理」中点击生成接入密钥（一次性或动态），将得到的整串密钥粘贴到下方即可，无需填写地址或接入码。</div>
+        <div class="note">在另一台 cPanel 的「集群管理」中点击生成接入密钥（一次性或动态），将得到的整串密钥粘贴到下方即可，无需填写地址或接入码。</div>
         <label class="field">接入密钥<textarea id="cluster-add-key" rows="3" spellcheck="false" style="width:100%;font-family:var(--mono);font-size:12px;word-break:break-all" placeholder="粘贴以 cpanel-join-v1. 或 cpanel-join-v2. 开头的整串接入密钥"></textarea></label>
         <button id="cluster-add-btn">添加节点</button>
       </div>

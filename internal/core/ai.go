@@ -14,8 +14,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"qdpanel/internal/auth"
-	"qdpanel/internal/httpx"
+	"cpanel/internal/auth"
+	"cpanel/internal/httpx"
 )
 
 const (
@@ -26,7 +26,7 @@ const (
 	aiMaxMessages     = 200
 	aiMaxInvocations  = 200
 	aiDefaultMaxSteps = 8
-	aiDefaultPrompt   = "你是 QdPanel 的 AI 运维助手。只能通过提供的工具读取或修改主机状态；写操作会由管理员确认。回答简洁、使用中文，明确说明关键数据，不要编造未执行的结果。"
+	aiDefaultPrompt   = "你是 cPanel 的 AI 运维助手。只能通过提供的工具读取或修改主机状态；写操作会由管理员确认。回答简洁、使用中文，明确说明关键数据，不要编造未执行的结果。"
 )
 
 type aiModel struct {

@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"path/filepath"
 
-	"qdpanel/internal/httpx"
+	"cpanel/internal/httpx"
 )
 
 func (a *Agent) handleFileDownload(w http.ResponseWriter, r *http.Request) {

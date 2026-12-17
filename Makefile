@@ -1,6 +1,6 @@
 GO ?= go
-BINARY ?= qdpanel
-VERSION := $(shell $(GO) run ./cmd/qdpanel version 2>/dev/null || echo "QdPanel 0.9.0")
+BINARY ?= cpanel-bin
+VERSION := $(shell $(GO) run ./cmd/cpanel version 2>/dev/null || echo "cPanel 0.9.0")
 
 .PHONY: all build test vet fmt run clean version
 
@@ -10,7 +10,7 @@ version:
 	@echo "$(VERSION)"
 
 build:
-	$(GO) build -trimpath -o $(BINARY) ./cmd/qdpanel
+	$(GO) build -trimpath -o $(BINARY) ./cmd/cpanel
 
 test:
 	$(GO) test ./...

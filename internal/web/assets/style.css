@@ -1,4 +1,4 @@
-/* QdPanel Web UI — 1Panel 2.6.1 layout & tokens + kPanel light/dark token sets:
+/* cPanel Web UI — 1Panel 2.6.1 layout & tokens + kPanel light/dark token sets:
    light tokens in :root, dark tokens in html[data-theme="dark"] (1Panel element-dark values),
    preference stored locally or from prefers-color-scheme. */
 :root{
