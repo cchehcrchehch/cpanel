@@ -264,7 +264,7 @@ async function doLogin(ev) {
     $('#login-pass').value = '';
     showApp();
     go('dashboard');
-    showAccountDialog();
+    if (d.showAccountPrompt) showAccountDialog();
   } catch (e) {
     $('#login-error').textContent = e.message;
   }

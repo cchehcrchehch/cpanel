@@ -24,10 +24,11 @@ import (
 )
 
 type User struct {
-	Name         string `json:"name"`
-	PasswordHash string `json:"passwordHash"`
-	Role         string `json:"role"`
-	UpdatedAt    int64  `json:"updatedAt"`
+	Name            string `json:"name"`
+	PasswordHash    string `json:"passwordHash"`
+	Role            string `json:"role"`
+	AccountPrompted bool   `json:"accountPrompted,omitempty"`
+	UpdatedAt       int64  `json:"updatedAt"`
 }
 
 type PanelSettings struct {

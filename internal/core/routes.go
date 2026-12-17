@@ -213,6 +213,17 @@ func (c *Core) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.tracker.Reset(ip)
+	showAccountPrompt := false
+	c.mu.Lock()
+	for i := range c.users {
+		if c.users[i].Name == user.Name && !c.users[i].AccountPrompted {
+			c.users[i].AccountPrompted = true
+			showAccountPrompt = true
+			_ = c.store.Set(usersKey, c.users)
+			break
+		}
+	}
+	c.mu.Unlock()
 	sess := c.sessions.Create(user.Name, user.Role)
 	c.mu.RLock()
 	ttlMin, entrance, panelName := c.settings.SessionTimeoutMin, c.settings.Entrance, c.settings.PanelName
@@ -224,11 +235,12 @@ func (c *Core) handleLogin(w http.ResponseWriter, r *http.Request) {
 	})
 	c.addLoginLog(user.Name, ip, true, "")
 	httpx.OK(w, map[string]any{
-		"user":      map[string]any{"name": user.Name, "role": user.Role},
-		"csrfToken": sess.CSRF,
-		"entrance":  entrance,
-		"panelName": panelName,
-		"version":   version.Version,
+		"user":              map[string]any{"name": user.Name, "role": user.Role},
+		"csrfToken":         sess.CSRF,
+		"entrance":          entrance,
+		"panelName":         panelName,
+		"version":           version.Version,
+		"showAccountPrompt": showAccountPrompt,
 	})
 }
 

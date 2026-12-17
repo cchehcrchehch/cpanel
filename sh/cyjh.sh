@@ -806,6 +806,32 @@ cpanel_install_info() {
     echo "================================================"
 }
 
+reset_cpanel_password() {
+    local target data_dir pw
+    target="${CPANEL_INSTALL_DIR:-/usr/local/bin}/cpanel"
+    data_dir="${CPANEL_DATA_DIR:-/opt/cpanel/data}"
+    if [ ! -x "$target" ]; then
+        echo "cPanel 面板尚未安装（$target 不存在）"
+        return 1
+    fi
+    mkdir -p "$data_dir" 2>/dev/null || true
+    pw="${1:-${CPANEL_NEW_PASSWORD:-}}"
+    if [ -z "$pw" ] && [ -t 0 ]; then
+        read -r -s -p "请输入新密码（留空则重置为 password）: " pw
+        echo
+    fi
+    [ -n "$pw" ] || pw="password"
+    if "$target" reset-password --data "$data_dir" --name admin --password "$pw" --force >/dev/null 2>&1; then
+        if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet cpanel 2>/dev/null; then
+            systemctl restart cpanel >/dev/null 2>&1 || true
+        fi
+        echo "管理员 admin 密码已重置为: $pw"
+    else
+        echo "重置密码失败（请检查数据目录 $data_dir）"
+        return 1
+    fi
+}
+
 install_c_command() {
     local home_dir bin_dir target marker tmp src
     home_dir="${CPANEL_C_HOME:-/usr/local/share/cpanel}"
@@ -863,6 +889,7 @@ cPanel API (cyjh.sh --api <action> [args...]):
   update_script
   uninstall_cpanel
   cpanel_info
+  reset_password [password]
 EOF
 }
 
@@ -870,7 +897,7 @@ run_api() {
     local action="${1:-}"
     shift || true
     case "$action" in
-        list) echo "system_info update_system clean_system bbr_status bbr_on bbr_off add_swap open_port close_port pkg_install pkg_remove mirror service install_docker install_cpanel install_c update_script uninstall_cpanel cpanel_info" ;;
+        list) echo "system_info update_system clean_system bbr_status bbr_on bbr_off add_swap open_port close_port pkg_install pkg_remove mirror service install_docker install_cpanel install_c update_script uninstall_cpanel cpanel_info reset_password" ;;
         system_info) system_info ;;
         update_system) update_system ;;
         clean_system) clean_system ;;
@@ -919,6 +946,10 @@ run_api() {
         update_script) update_cyjh_script ;;
         uninstall_cpanel) uninstall_cpanel ;;
         cpanel_info) cpanel_install_info ;;
+        reset_password)
+            [ $# -le 1 ] || { echo "usage: reset_password [password]"; return 2; }
+            reset_cpanel_password "${1:-}"
+            ;;
         help|--help|-h|"") api_usage ;;
         *) echo "未知 API 动作: $action"; api_usage; return 2 ;;
     esac
@@ -947,6 +978,7 @@ show_menu() {
     echo "13) 卸载 cPanel 面板"
     echo "14) 安装 c 快捷命令"
     echo "15) 查看面板安装信息"
+    echo "16) 重置面板密码"
     echo "q) 退出"
     echo "===================="
 }
@@ -1019,6 +1051,9 @@ while true; do
             ;;
         15)
             cpanel_install_info
+            ;;
+        16)
+            reset_cpanel_password
             ;;
         c|C)
             if [ -f "$0" ]; then

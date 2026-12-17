@@ -28,7 +28,7 @@ c --api install_cpanel   # 一键安装 cPanel
 c --api bbr_status
 ```
 
-可手动安装快捷命令：`bash sh/cyjh.sh --api install_c`，或在菜单选择「14) 安装 c 快捷命令」，菜单「15) 查看面板安装信息」展示安装信息并把管理员默认密码配置为 `password`（可用 `CPANEL_DEFAULT_PASSWORD` 覆盖）；菜单「12) 更新脚本」拉取最新 cyjh.sh，「13) 卸载 cPanel 面板」停止服务并移除二进制（默认保留数据目录，CPANEL_PURGE_DATA=1 可一并删除）。可用环境变量 `CPANEL_C_BIN_DIR`（默认 `/usr/local/bin`）、`CPANEL_C_HOME`（默认 `/usr/local/share/cpanel`）自定义位置；`CPANEL_SKIP_C_INSTALL=1` 可禁用自动安装。
+可手动安装快捷命令：`bash sh/cyjh.sh --api install_c`，或在菜单选择「14) 安装 c 快捷命令」，菜单「16) 重置面板密码」可将管理员密码重置为指定密码（留空重置为 `password`）；API：`--api reset_password [password]`，菜单「15) 查看面板安装信息」展示安装信息并把管理员默认密码配置为 `password`（可用 `CPANEL_DEFAULT_PASSWORD` 覆盖）；菜单「12) 更新脚本」拉取最新 cyjh.sh，「13) 卸载 cPanel 面板」停止服务并移除二进制（默认保留数据目录，CPANEL_PURGE_DATA=1 可一并删除）。可用环境变量 `CPANEL_C_BIN_DIR`（默认 `/usr/local/bin`）、`CPANEL_C_HOME`（默认 `/usr/local/share/cpanel`）自定义位置；`CPANEL_SKIP_C_INSTALL=1` 可禁用自动安装。
 
 一个用 Go 标准库编写的服务器管理面板：控制面/执行面分离、统一响应与审计、会话/CSRF/API Key 多轨认证、统一任务与回滚、文件沙箱、Docker/应用/网站/计划任务/备份/防火墙。
 
@@ -126,7 +126,7 @@ go build -o cpanel-bin ./cmd/cpanel
 ```
 
 打开 `http://127.0.0.1:9999/` 登录。建议首次登录后在「设置」中修改密码、按需配置安全入口与 IP 白名单。
-登录页会提示默认用户名 `admin` 与默认密码 `password`；登录成功后会自动弹出「修改用户名 / 密码」菜单，用户名选填（留空保持不变），密码选填（至少 10 位）。
+登录页会提示默认用户名 `admin` 与默认密码 `password`；仅首次登录成功时会自动弹出「修改用户名 / 密码」菜单（用户名选填，留空保持不变；密码选填，至少 10 位），后续登录不再重复弹出。
 
 ### 子命令
 
@@ -237,6 +237,7 @@ bash sh/cyjh.sh --api install_cpanel
 | `uninstall_cpanel` | 无 | 停止并移除 systemd 服务与 cpanel 二进制（CPANEL_PURGE_DATA=1 时删除数据目录） |
 | `install_c` | 无 | 安装/更新终端快捷命令 `c` |
 | `cpanel_info` | 无 | 查看面板安装信息（二进制/版本/服务/端口/访问地址）并将管理员默认密码配置为 `password` |
+| `reset_password` | `[password]`（可选，默认 `password`） | 重置管理员 `admin` 密码并重启服务使新密码生效 |
 
 
 ### 安装 cPanel 动作
