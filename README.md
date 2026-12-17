@@ -28,7 +28,7 @@ c --api install_cpanel   # 一键安装 cPanel
 c --api bbr_status
 ```
 
-可手动安装快捷命令：`bash sh/cyjh.sh --api install_c`，或在菜单选择「14) 安装 c 快捷命令」；菜单「12) 更新脚本」拉取最新 cyjh.sh，「13) 卸载 cPanel 面板」停止服务并移除二进制（默认保留数据目录，CPANEL_PURGE_DATA=1 可一并删除）。可用环境变量 `CPANEL_C_BIN_DIR`（默认 `/usr/local/bin`）、`CPANEL_C_HOME`（默认 `/usr/local/share/cpanel`）自定义位置；`CPANEL_SKIP_C_INSTALL=1` 可禁用自动安装。
+可手动安装快捷命令：`bash sh/cyjh.sh --api install_c`，或在菜单选择「14) 安装 c 快捷命令」，菜单「15) 查看面板安装信息」展示安装信息并把管理员默认密码配置为 `password`（可用 `CPANEL_DEFAULT_PASSWORD` 覆盖）；菜单「12) 更新脚本」拉取最新 cyjh.sh，「13) 卸载 cPanel 面板」停止服务并移除二进制（默认保留数据目录，CPANEL_PURGE_DATA=1 可一并删除）。可用环境变量 `CPANEL_C_BIN_DIR`（默认 `/usr/local/bin`）、`CPANEL_C_HOME`（默认 `/usr/local/share/cpanel`）自定义位置；`CPANEL_SKIP_C_INSTALL=1` 可禁用自动安装。
 
 一个用 Go 标准库编写的服务器管理面板：控制面/执行面分离、统一响应与审计、会话/CSRF/API Key 多轨认证、统一任务与回滚、文件沙箱、Docker/应用/网站/计划任务/备份/防火墙。
 
@@ -118,7 +118,7 @@ go build -o cpanel-bin ./cmd/cpanel
 ./cpanel-bin serve --data ./data --addr 127.0.0.1:9999
 ```
 
-首次启动会生成随机 admin 密码，输出在控制台、并写入 `data/initial-password.txt`：
+首次启动默认创建管理员 `admin`，默认密码为 `password`（可用 `CPANEL_PASSWORD` / `CPANEL_DEFAULT_PASSWORD` 覆盖），输出在控制台并写入 `data/initial-password.txt`：
 
 ```sh
 ./cpanel-bin user-info --data ./data     # 查看地址、初始密码
@@ -135,7 +135,7 @@ go build -o cpanel-bin ./cmd/cpanel
 | `cpanel agent [--data DIR] [--addr 127.0.0.1:8099] [--token TOKEN]` | 独立运行 agent（TCP），设置 `--token` 后请求需带 `X-CPanel-Agent-Token` |
 | `cpanel version` | 输出 `cPanel 0.9.1` |
 | `cpanel user-info [--data DIR]` | 查看面板信息与尚未修改的初始密码 |
-| `cpanel reset-password [--data DIR] [--name admin] [--password PASS]` | 重置密码（为空则随机生成并打印） |
+| `cpanel reset-password [--data DIR] [--name admin] [--password PASS] [--force]` | 重置密码（为空则随机生成并打印） |
 | `cpanel hashpw [--password PASS]` | 生成 PBKDF2-SHA256 密码哈希 |
 
 ### 环境变量
@@ -235,6 +235,7 @@ bash sh/cyjh.sh --api install_cpanel
 | `update_script` | 无 | 下载并更新 cyjh.sh 脚本（备份旧版到同目录 .bak） |
 | `uninstall_cpanel` | 无 | 停止并移除 systemd 服务与 cpanel 二进制（CPANEL_PURGE_DATA=1 时删除数据目录） |
 | `install_c` | 无 | 安装/更新终端快捷命令 `c` |
+| `cpanel_info` | 无 | 查看面板安装信息（二进制/版本/服务/端口/访问地址）并将管理员默认密码配置为 `password` |
 
 
 ### 安装 cPanel 动作

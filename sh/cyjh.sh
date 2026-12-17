@@ -757,6 +757,55 @@ uninstall_cpanel() {
     echo "cPanel 面板已卸载"
 }
 
+cpanel_install_info() {
+    local target data_dir port default_pw ip svc_state listen
+    target="${CPANEL_INSTALL_DIR:-/usr/local/bin}/cpanel"
+    data_dir="${CPANEL_DATA_DIR:-/opt/cpanel/data}"
+    port="${CPANEL_PORT:-8099}"
+    default_pw="${CPANEL_DEFAULT_PASSWORD:-password}"
+    echo "================ cPanel 安装信息 ================"
+    if [ -x "$target" ]; then
+        echo "二进制: $target ($("$target" version 2>/dev/null))"
+    else
+        echo "二进制: 未安装 ($target)"
+    fi
+    echo "数据目录: $data_dir"
+    echo "监听端口: $port"
+    ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
+    [ -n "$ip" ] || ip="<服务器IP>"
+    echo "访问地址: http://$ip:$port/"
+    if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+        svc_state="$(systemctl is-active cpanel 2>/dev/null || true)"
+        echo "systemd 服务: cpanel (${svc_state:-unknown}, $(systemctl is-enabled cpanel 2>/dev/null || echo unknown))"
+    fi
+    if command -v ss >/dev/null 2>&1; then
+        listen="$(ss -ltnp 2>/dev/null | grep -E "[:.]$port[[:space:]]" | head -1)"
+        if [ -n "$listen" ]; then
+            echo "进程监听: $listen"
+        else
+            echo "进程监听: 未检测到端口 $port"
+        fi
+    fi
+    if [ -f "$data_dir/initial-password.txt" ]; then
+        echo "初始密码文件: $data_dir/initial-password.txt"
+    fi
+    if [ -x "$target" ]; then
+        mkdir -p "$data_dir" 2>/dev/null || true
+        if "$target" reset-password --data "$data_dir" --name admin --password "$default_pw" --force >/dev/null 2>&1; then
+            if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet cpanel 2>/dev/null; then
+                systemctl restart cpanel >/dev/null 2>&1 || true
+            fi
+            echo "默认密码: 已配置为 $default_pw (管理员 admin)"
+        else
+            echo "默认密码: 配置失败（请检查数据目录 $data_dir）"
+            return 1
+        fi
+    else
+        echo "默认密码: 面板尚未安装，未配置"
+    fi
+    echo "================================================"
+}
+
 install_c_command() {
     local home_dir bin_dir target marker tmp src
     home_dir="${CPANEL_C_HOME:-/usr/local/share/cpanel}"
@@ -813,6 +862,7 @@ cPanel API (cyjh.sh --api <action> [args...]):
   install_c
   update_script
   uninstall_cpanel
+  cpanel_info
 EOF
 }
 
@@ -820,7 +870,7 @@ run_api() {
     local action="${1:-}"
     shift || true
     case "$action" in
-        list) echo "system_info update_system clean_system bbr_status bbr_on bbr_off add_swap open_port close_port pkg_install pkg_remove mirror service install_docker install_cpanel install_c update_script uninstall_cpanel" ;;
+        list) echo "system_info update_system clean_system bbr_status bbr_on bbr_off add_swap open_port close_port pkg_install pkg_remove mirror service install_docker install_cpanel install_c update_script uninstall_cpanel cpanel_info" ;;
         system_info) system_info ;;
         update_system) update_system ;;
         clean_system) clean_system ;;
@@ -868,6 +918,7 @@ run_api() {
         install_c) install_c_command ;;
         update_script) update_cyjh_script ;;
         uninstall_cpanel) uninstall_cpanel ;;
+        cpanel_info) cpanel_install_info ;;
         help|--help|-h|"") api_usage ;;
         *) echo "未知 API 动作: $action"; api_usage; return 2 ;;
     esac
@@ -895,6 +946,7 @@ show_menu() {
     echo "12) 更新脚本"
     echo "13) 卸载 cPanel 面板"
     echo "14) 安装 c 快捷命令"
+    echo "15) 查看面板安装信息"
     echo "q) 退出"
     echo "===================="
 }
@@ -964,6 +1016,9 @@ while true; do
             ;;
         14)
             install_c_command
+            ;;
+        15)
+            cpanel_install_info
             ;;
         c|C)
             if [ -f "$0" ]; then

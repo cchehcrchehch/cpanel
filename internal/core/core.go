@@ -182,15 +182,21 @@ func (c *Core) load() error {
 	c.normalizeAIStateLocked()
 
 	if len(c.users) == 0 {
+		const defaultPassword = "password"
 		password := os.Getenv("CPANEL_PASSWORD")
 		generated := false
 		if password == "" {
-			password = auth.RandomPassword()
+			password = os.Getenv("CPANEL_DEFAULT_PASSWORD")
+			if password == "" {
+				password = defaultPassword
+			}
 			generated = true
 		}
-		if err := auth.CheckPasswordPolicy(password); err != nil {
-			password = auth.RandomPassword()
-			generated = true
+		if password != defaultPassword {
+			if err := auth.CheckPasswordPolicy(password); err != nil {
+				password = auth.RandomPassword()
+				generated = true
+			}
 		}
 		hash, err := auth.HashPassword(password)
 		if err != nil {
@@ -287,8 +293,19 @@ func (c *Core) AdminName() string {
 }
 
 func (c *Core) ResetPassword(name, password string) error {
-	if err := auth.CheckPasswordPolicy(password); err != nil {
-		return err
+	return c.resetPassword(name, password, false)
+}
+
+// ResetPasswordForce resets the password without enforcing the password policy.
+func (c *Core) ResetPasswordForce(name, password string) error {
+	return c.resetPassword(name, password, true)
+}
+
+func (c *Core) resetPassword(name, password string, force bool) error {
+	if !force {
+		if err := auth.CheckPasswordPolicy(password); err != nil {
+			return err
+		}
 	}
 	hash, err := auth.HashPassword(password)
 	if err != nil {

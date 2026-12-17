@@ -67,7 +67,7 @@ Usage:
   cpanel agent   [--data DIR] [--addr ADDR] [--token TOKEN]
   cpanel version
   cpanel user-info [--data DIR]
-  cpanel reset-password [--data DIR] [--name admin] [--password PASS]
+  cpanel reset-password [--data DIR] [--name admin] [--password PASS] [--force]
   cpanel hashpw [--password PASS]
 
 Environment:
@@ -264,6 +264,7 @@ func cmdResetPassword(args []string) error {
 	bindCommon(fs, &cf)
 	name := fs.String("name", "admin", "user name")
 	password := fs.String("password", "", "new password (random if empty)")
+	force := fs.Bool("force", false, "allow weak password (bypass policy)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -283,7 +284,11 @@ func cmdResetPassword(args []string) error {
 	if pw == "" {
 		pw = auth.RandomPassword()
 	}
-	if err := c.ResetPassword(*name, pw); err != nil {
+	if *force {
+		if err := c.ResetPasswordForce(*name, pw); err != nil {
+			return err
+		}
+	} else if err := c.ResetPassword(*name, pw); err != nil {
 		return err
 	}
 	fmt.Printf("Password for %s updated.\nNew password: %s\n", *name, pw)
