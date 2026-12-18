@@ -10,11 +10,11 @@ bash <(curl -fsSL https://raw.githubusercontent.com/cchehcrchehch/cpanel/main/sh
 bash <(curl -fsSL https://raw.githubusercontent.com/cchehcrchehch/cpanel/main/sh/cyjh.sh) --api install_cpanel
 ```
 
-Gitee 备用（将上面地址替换为 `https://gitee.com/Sddccce/qdpanel/raw/main/sh/cyjh.sh`）：
+Gitee 备用（将上面地址替换为 `https://gitee.com/Sddccce/cpanel/raw/main/sh/cyjh.sh`）：
 
 ```sh
-bash <(curl -fsSL https://gitee.com/Sddccce/qdpanel/raw/main/sh/cyjh.sh)
-bash <(curl -fsSL https://gitee.com/Sddccce/qdpanel/raw/main/sh/cyjh.sh) --api install_cpanel
+bash <(curl -fsSL https://gitee.com/Sddccce/cpanel/raw/main/sh/cyjh.sh)
+bash <(curl -fsSL https://gitee.com/Sddccce/cpanel/raw/main/sh/cyjh.sh) --api install_cpanel
 ```
 
 ### 终端快捷命令 `c`
@@ -99,7 +99,7 @@ c --api bbr_status
 bash <(curl -fsSL https://raw.githubusercontent.com/cchehcrchehch/cpanel/main/sh/cyjh.sh)
 
 # Gitee 备用地址
-bash <(curl -fsSL https://gitee.com/Sddccce/qdpanel/raw/main/sh/cyjh.sh)
+bash <(curl -fsSL https://gitee.com/Sddccce/cpanel/raw/main/sh/cyjh.sh)
 
 # 一键安装 cPanel（非交互，默认安装到 /usr/local/bin/cpanel，端口 8099）
 bash <(curl -fsSL https://raw.githubusercontent.com/cchehcrchehch/cpanel/main/sh/cyjh.sh) --api install_cpanel

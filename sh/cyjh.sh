@@ -709,7 +709,7 @@ update_cyjh_script() {
     if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
         rm -f "$tmp"; echo "需要 curl 或 wget 才能更新脚本"; return 1
     fi
-    for url in "${CYJH_RAW_URL:-https://raw.githubusercontent.com/cchehcrchehch/cpanel/main/sh/cyjh.sh}" "https://gitee.com/Sddccce/qdpanel/raw/main/sh/cyjh.sh"; do
+    for url in "${CYJH_RAW_URL:-https://raw.githubusercontent.com/cchehcrchehch/cpanel/main/sh/cyjh.sh}" "https://gitee.com/Sddccce/cpanel/raw/main/sh/cyjh.sh"; do
         echo "正在更新 cyjh.sh: $url"
         if command -v curl >/dev/null 2>&1; then
             curl -fsSL --connect-timeout 15 -o "$tmp" "$url" && break
