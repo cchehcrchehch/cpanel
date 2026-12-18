@@ -264,11 +264,17 @@ func (a *Agent) fetchKPanelCatalog(client *http.Client) ([]AppDef, map[string]st
 		if cat == "" {
 			cat = categoryFromTags(nil, title+" "+desc)
 		}
-		tags := []string{"kPanel 商店"}
+		tags := []string{"kPanel 商店", "cyjh.sh"}
 		if item.Source == "builtin" {
 			tags = append(tags, "内置")
 		} else if item.Source == "thirdparty" {
 			tags = append(tags, "第三方")
+		}
+		if token := strings.TrimSpace(item.Token); token != "" {
+			tags = append(tags, "cyjh.sh · "+token)
+		}
+		if desc == "" {
+			desc = "cyjh.sh 应用 · " + title
 		}
 		def := AppDef{
 			Name: name, Title: title, Category: cat, Version: "kPanel",

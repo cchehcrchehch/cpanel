@@ -3192,11 +3192,12 @@ views.apps = async () => {
         <div class="toolbar">
           <input id="apps-search" class="grow" placeholder="搜索应用名、描述、标签…" value="${esc(q)}">
           <button class="sec" id="apps-refresh">刷新</button>
-          <button class="sec" id="apps-sync">同步 Docker 商店</button>
+          <button class="sec" id="apps-sync">同步应用商店</button>
           <label style="display:flex;align-items:center;gap:6px"><input id="apps-installed-only" type="checkbox" style="width:auto" ${onlyInstalled ? 'checked' : ''}> 仅看已安装</label>
         </div>
-        <div class="note" style="margin-bottom:8px">Docker 商店：${sync.lastSyncAt ? `最近同步 ${fmtTime(sync.lastSyncAt)} · 同步应用 ${sync.total} 个 · 图标 ${sync.iconsSynced} 个${sync.iconErrors ? `（${sync.iconErrors} 个失败）` : ''}` : '尚未同步（点击「同步 Docker 商店」拉取 Docker Hub 应用目录与图标）'}${sync.source ? ' · 来源 ' + esc(sync.source) : ''}</div>
+        <div class="note" style="margin-bottom:8px">应用商店：${sync.lastSyncAt ? `最近同步 ${fmtTime(sync.lastSyncAt)} · 同步应用 ${sync.total} 个 · 图标 ${sync.iconsSynced} 个${sync.iconErrors ? `（${sync.iconErrors} 个失败）` : ''}` : '尚未同步（点击「同步应用商店」拉取 Docker Hub / 1Panel / kPanel 应用目录与图标）'}${sync.source ? ' · 来源 ' + esc(sync.source) : ''}</div>
         ${sync.lastError ? `<div class="note err" style="margin-bottom:8px">上次同步错误：${esc(sync.lastError)}</div>` : ''}
+        ${sync.lastWarning ? `<div class="note" style="margin-bottom:8px">上次同步告警：${esc(sync.lastWarning)}（已继续同步其他应用商店来源）</div>` : ''}
         <div class="toolbar" style="margin-bottom:0">${cats.map(c => `<button class="${c === cat ? '' : 'sec'}" data-app-cat="${esc(c)}">${esc(c)}</button>`).join('')}<span class="muted">显示 ${list.length} / ${apps.length} 个应用</span></div>
       </div>
       <div class="card"><div class="app-grid">${cards}</div></div>
@@ -3207,13 +3208,23 @@ views.apps = async () => {
     $('#apps-installed-only').onchange = ev => { onlyInstalled = ev.target.checked; render(); };
     $('#apps-refresh').onclick = () => load().catch(e => toast(e.message, true));
     $('#apps-sync').onclick = async () => {
-      if (!(await uiConfirm('从 Docker 商店（Docker Hub）全量同步应用目录与图标？耗时取决于网络，缺少图标的条目将使用内置图标。', '同步 Docker 商店'))) return;
+      if (!(await uiConfirm('同步应用商店目录与图标？将尝试 Docker Hub（可用中国大陆镜像源拉取镜像）、1Panel 应用商店与 kPanel 应用市场；Docker Hub 超时会自动跳过并继续同步其他来源。', '同步应用商店'))) return;
       const btn = $('#apps-sync'); btn.disabled = true; btn.textContent = '同步中…';
       try {
         const r = await api('/apps/sync', { method: 'POST', body: {} });
-        await uiInfo('Docker 商店同步完成', `应用条目：${r.total}\n图标已同步：${r.iconsSynced}（失败 ${r.iconErrors}）\n来源：${r.source}\n耗时：${r.durationMs} ms`);
+        const ex = r.extra || {};
+        const lines = [
+          `应用条目：${r.total}`,
+          `图标已同步：${r.iconsSynced}（失败 ${r.iconErrors}）`,
+          `来源：Docker Hub / 1Panel / kPanel${ex['1panel'] != null ? '（1Panel ' + ex['1panel'] + ' 个）' : ''}${ex['kpanel'] != null ? '（kPanel ' + ex['kpanel'] + ' 个）' : ''}`,
+          `耗时：${r.durationMs} ms`,
+        ];
+        if (ex.dockerError) lines.push('\nDocker Hub 告警（已跳过）：' + ex.dockerError);
+        if (ex['1panelError']) lines.push('1Panel 告警：' + ex['1panelError']);
+        if (ex['kpanelError']) lines.push('kPanel 告警：' + ex['kpanelError']);
+        await uiInfo('应用商店同步完成', lines.join('\n'));
         await load();
-      } catch (e) { toast(e.message, true); btn.disabled = false; btn.textContent = '同步 Docker 商店'; }
+      } catch (e) { toast(e.message, true); btn.disabled = false; btn.textContent = '同步应用商店'; }
     };
     $$('[data-app-detail]').forEach(b => b.onclick = () => showDetail(b.dataset.appDetail));
     $$('[data-install]').forEach(b => b.onclick = async () => {

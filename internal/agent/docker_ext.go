@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -27,16 +28,136 @@ func dockerRunTimeout(seconds int, args ...string) (string, error) {
 	return execx.Run(time.Duration(seconds)*time.Second, "", "docker", args...)
 }
 
+var defaultDockerRegistryMirrors = []string{
+	"docker.m.daocloud.io",
+	"docker.1ms.run",
+	"docker.1panel.live",
+	"docker.xuanyuan.me",
+	"dockerproxy.net",
+	"docker.mirrors.ustc.edu.cn",
+	"mirror.ccs.tsinghua.edu.cn",
+	"docker.mirrors.tuna.tsinghua.edu.cn",
+	"docker.mirrors.pku.edu.cn",
+	"mirror.ccs.tencentyun.com",
+	"hub-mirror.c.163.com",
+	"mirror.baidubce.com",
+	"docker.rainbond.cc",
+}
+
+func normalizeMirrorHost(raw string) string {
+	m := strings.TrimSpace(raw)
+	m = strings.TrimPrefix(strings.TrimPrefix(m, "https://"), "http://")
+	m = strings.TrimRight(m, "/")
+	if m == "" || strings.ContainsAny(m, " /\\?#@") {
+		return ""
+	}
+	return m
+}
+
+func dockerRegistryMirrors() []string {
+	out := make([]string, 0, 16)
+	seen := map[string]bool{}
+	add := func(m string) {
+		m = normalizeMirrorHost(m)
+		if m == "" || seen[strings.ToLower(m)] {
+			return
+		}
+		seen[strings.ToLower(m)] = true
+		out = append(out, m)
+	}
+	// Alibaba Cloud personal accelerator (e.g. xxxxx.mirror.aliyuncs.com).
+	if v := strings.TrimSpace(os.Getenv("CPANEL_ALIYUN_DOCKER_MIRROR")); v != "" {
+		add(v)
+	}
+	raw := strings.TrimSpace(os.Getenv("CPANEL_DOCKER_REGISTRY_MIRRORS"))
+	if raw == "" {
+		for _, m := range defaultDockerRegistryMirrors {
+			add(m)
+		}
+		return out
+	}
+	for _, m := range strings.Split(raw, ",") {
+		add(m)
+	}
+	return out
+}
+
+func mirrorImageRef(ref, mirror string) (string, bool) {
+	ref = strings.TrimSpace(ref)
+	if ref == "" || strings.HasPrefix(ref, "sha256:") || mirror == "" {
+		return "", false
+	}
+	first := ref
+	if i := strings.Index(ref, "/"); i >= 0 {
+		first = ref[:i]
+	} else {
+		return mirror + "/library/" + ref, true
+	}
+	if strings.ContainsAny(first, ".:") || first == "localhost" {
+		return "", false
+	}
+	if first == "library" {
+		return mirror + "/" + ref, true
+	}
+	return mirror + "/" + ref, true
+}
+
+func dockerPullTimeout() time.Duration {
+	if v := strings.TrimSpace(os.Getenv("CPANEL_DOCKER_PULL_TIMEOUT")); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 30 && n <= 1800 {
+			return time.Duration(n) * time.Second
+		}
+	}
+	return 300 * time.Second
+}
+
+// dockerPullWithMirrors pulls an image, falling back to domestic registry mirrors
+// for Docker Hub references when direct pull fails.
+func dockerPullWithMirrors(ref string) (string, string, error) {
+	if !dockerAvailable() {
+		return "", "", badRequest("docker is not available on this host")
+	}
+	timeout := dockerPullTimeout()
+	out, err := execx.Run(timeout, "", "docker", "pull", ref)
+	if err == nil {
+		return out, "", nil
+	}
+	var msgs []string
+	for _, mirror := range dockerRegistryMirrors() {
+		mref, ok := mirrorImageRef(ref, mirror)
+		if !ok {
+			continue
+		}
+		out2, err2 := execx.Run(timeout, "", "docker", "pull", mref)
+		if err2 != nil {
+			msgs = append(msgs, mirror+": "+err2.Error())
+			continue
+		}
+		if _, terr := dockerRun("tag", mref, ref); terr != nil {
+			return "", mirror, badRequest("已从镜像源 %s 拉取镜像，但打标签失败: %v", mirror, terr)
+		}
+		return out2, mirror, nil
+	}
+	if len(msgs) == 0 {
+		return "", "", err
+	}
+	return "", "", badRequest("镜像拉取失败: %v（已尝试国内镜像源: %s）", err, strings.Join(msgs, "; "))
+}
+
 func (a *Agent) pullImage(ref string) (map[string]any, error) {
 	ref = strings.TrimSpace(ref)
 	if !imageRefPattern.MatchString(ref) {
 		return nil, badRequest("invalid image reference")
 	}
-	out, err := dockerRunTimeout(600, "pull", ref)
+	out, mirror, err := dockerPullWithMirrors(ref)
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"image": ref, "output": out}, nil
+	res := map[string]any{"image": ref, "output": out}
+	if mirror != "" {
+		res["mirror"] = mirror
+	}
+	return res, nil
 }
 
 func (a *Agent) removeImage(id string) (map[string]any, error) {

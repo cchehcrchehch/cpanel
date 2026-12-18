@@ -9,6 +9,33 @@ trim() {
     printf '%s' "$1" | tr -d '[:space:]'
 }
 
+gl_hui='\e[37m'
+gl_hong='\033[31m'
+gl_lv='\033[32m'
+gl_huang='\033[33m'
+gl_lan='\033[34m'
+gl_bai='\033[0m'
+gl_zi='\033[35m'
+gl_kjlan='\033[96m'
+CJ_VERSION="0.9.3"
+
+info() { printf "${gl_lan}[信息]${gl_bai} %s\n" "$*"; }
+ok()   { printf "${gl_lv}[完成]${gl_bai} %s\n" "$*"; }
+warn() { printf "${gl_huang}[警告]${gl_bai} %s\n" "$*"; }
+err()  { printf "${gl_hong}[错误]${gl_bai} %s\n" "$*" >&2; }
+ask_yes() {
+    local ans
+    read -r -p "${gl_huang}$1${gl_bai} (y/N): " ans
+    ans=$(trim "$ans")
+    [ "$ans" = "y" ] || [ "$ans" = "Y" ]
+}
+break_end() {
+    [ -t 0 ] || return 0
+    echo
+    read -r -p "按回车键继续..." _
+}
+local_ip() { hostname -I 2>/dev/null | awk '{print $1}'; }
+
 fix_dpkg() {
     pkill -9 -f 'apt|dpkg' 2>/dev/null
     rm -f /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock
@@ -873,6 +900,57 @@ WRAP
     echo "已安装快捷命令: 在终端输入 c 即可调出脚本（$target -> $home_dir/cyjh.sh）"
 }
 
+set_docker_mirrors() {
+    local target="/etc/docker/daemon.json" mirror_list first m aliyun
+    aliyun="${CPANEL_ALIYUN_DOCKER_MIRROR:-}"
+    if [ -z "$aliyun" ] && [ -t 0 ]; then
+        read -r -p "阿里云个人加速地址（可选，如 https://xxxx.mirror.aliyuncs.com，回车跳过）: " aliyun
+    fi
+    mirror_list="
+https://docker.m.daocloud.io
+https://docker.1ms.run
+https://docker.1panel.live
+https://docker.xuanyuan.me
+https://dockerproxy.net
+https://docker.mirrors.ustc.edu.cn
+https://mirror.ccs.tsinghua.edu.cn
+https://docker.mirrors.tuna.tsinghua.edu.cn
+https://docker.mirrors.pku.edu.cn
+https://mirror.ccs.tencentyun.com
+https://hub-mirror.c.163.com
+https://mirror.baidubce.com
+https://docker.rainbond.cc"
+    mkdir -p /etc/docker || return 1
+    if [ -f "$target" ]; then
+        cp -f "$target" "${target}.bak" 2>/dev/null || true
+        info "已备份原配置到 ${target}.bak"
+    fi
+    first=1
+    {
+        printf '{\n  "registry-mirrors": [\n'
+        for m in $mirror_list; do
+            [ -n "$aliyun" ] && { case "$aliyun" in *\"*|*\\*|*' '*) ;; *) [ "$first" = 1 ] || printf ',\n'; printf '    "%s"' "$aliyun"; first=0 ;; esac; aliyun=""; }
+            case "$m" in *\"*|*\\*) continue ;; esac
+            [ "$first" = 1 ] || printf ',\n'
+            printf '    "%s"' "$m"
+            first=0
+        done
+        printf '\n  ]\n}\n'
+    } > "$target" || { err "写入 $target 失败"; return 1; }
+    ok "已写入 Docker 国内镜像源配置: $target"
+    if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files 2>/dev/null | grep -q '^docker\.service'; then
+        systemctl daemon-reload
+        systemctl restart docker
+        ok "已重启 Docker 服务"
+    elif command -v service >/dev/null 2>&1; then
+        service docker restart >/dev/null 2>&1 || true
+        ok "已尝试重启 Docker 服务"
+    else
+        warn "未检测到 systemd/service，请手动重启 Docker 使配置生效"
+    fi
+    echo "已配置镜像源：阿里云（可选个人地址）、DaoCloud、1ms、1Panel、USTC、清华、北大、腾讯云、网易、百度等"
+}
+
 api_usage() {
     cat <<'EOF'
 cPanel API (cyjh.sh --api <action> [args...]):
@@ -890,6 +968,7 @@ cPanel API (cyjh.sh --api <action> [args...]):
   uninstall_cpanel
   cpanel_info
   reset_password [password]
+  docker_mirror
 EOF
 }
 
@@ -897,7 +976,7 @@ run_api() {
     local action="${1:-}"
     shift || true
     case "$action" in
-        list) echo "system_info update_system clean_system bbr_status bbr_on bbr_off add_swap open_port close_port pkg_install pkg_remove mirror service install_docker install_cpanel install_c update_script uninstall_cpanel cpanel_info reset_password" ;;
+        list) echo "system_info update_system clean_system bbr_status bbr_on bbr_off add_swap open_port close_port pkg_install pkg_remove mirror service install_docker install_cpanel install_c update_script uninstall_cpanel cpanel_info reset_password docker_mirror" ;;
         system_info) system_info ;;
         update_system) update_system ;;
         clean_system) clean_system ;;
@@ -946,6 +1025,7 @@ run_api() {
         update_script) update_cyjh_script ;;
         uninstall_cpanel) uninstall_cpanel ;;
         cpanel_info) cpanel_install_info ;;
+        docker_mirror) set_docker_mirrors ;;
         reset_password)
             [ $# -le 1 ] || { echo "usage: reset_password [password]"; return 2; }
             reset_cpanel_password "${1:-}"
@@ -956,33 +1036,36 @@ run_api() {
 }
 
 show_menu() {
-    echo "=============================================="
-    echo "  欢迎使用 cyjh 脚本"
-    echo "  输入 c 可快速调出脚本，输入 q 退出"
-    echo "=============================================="
-    echo "===================="
-    echo "       菜单"
-    echo "===================="
-    echo "1) 系统信息查询"
-    echo "2) 更换软件源"
-    echo "3) 更新系统"
-    echo "4) 系统清理"
-    echo "5) 基础工具"
-    echo "6) 端口管理"
-    echo "7) 虚拟内存管理"
-    echo "8) BBR管理"
-    echo "9) 服务管理"
-    echo "10) Docker管理"
-    echo "11) 安装 cPanel 面板"
-    echo "12) 更新脚本"
-    echo "13) 卸载 cPanel 面板"
-    echo "14) 安装 c 快捷命令"
-    echo "15) 查看面板安装信息"
-    echo "16) 重置面板密码"
-    echo "q) 退出"
-    echo "===================="
+    printf '\033[H\033[2J\033[3J'
+    echo -e "${gl_kjlan}================================================${gl_bai}"
+    echo -e "  ${gl_lv}cyjh 运维脚本工具箱${gl_bai}  ${gl_hui}v${CJ_VERSION}${gl_bai}"
+    echo -e "  ${gl_hui}输入 c 快速调出脚本 · 输入 q 退出 · --api 支持非交互调用${gl_bai}"
+    echo -e "${gl_kjlan}================================================${gl_bai}"
+    echo -e "${gl_lan}【系统管理】${gl_bai}"
+    echo -e "  ${gl_lv}1${gl_bai}) 系统信息查询       ${gl_lv}2${gl_bai}) 更换软件源"
+    echo -e "  ${gl_lv}3${gl_bai}) 更新系统           ${gl_lv}4${gl_bai}) 系统清理"
+    echo -e "  ${gl_lv}5${gl_bai}) 基础工具           ${gl_lv}8${gl_bai}) BBR 管理"
+    echo -e "  ${gl_lv}9${gl_bai}) 服务管理"
+    echo -e "${gl_lan}【网络与连接】${gl_bai}"
+    echo -e "  ${gl_lv}6${gl_bai}) 端口管理           ${gl_lv}7${gl_bai}) 虚拟内存管理"
+    echo -e "${gl_lan}【容器与应用】${gl_bai}"
+    echo -e "  ${gl_lv}10${gl_bai}) Docker 管理"
+    echo -e "  17) 配置 Docker 国内镜像源"
+    echo -e "${gl_lan}【cPanel 面板】${gl_bai}"
+    echo -e "  ${gl_huang}11${gl_bai}) 安装 cPanel 面板   ${gl_huang}12${gl_bai}) 更新脚本"
+    echo -e "  ${gl_hong}13${gl_bai}) 卸载 cPanel 面板   ${gl_huang}14${gl_bai}) 安装 c 快捷命令"
+    echo -e "  ${gl_huang}15${gl_bai}) 查看面板安装信息   ${gl_huang}16${gl_bai}) 重置面板密码"
+    echo -e "${gl_kjlan}================================================${gl_bai}"
+    echo -e "  ${gl_hui}q) 退出${gl_bai}"
 }
-
+if [ "${1:-}" = "--version" ] || [ "${1:-}" = "-V" ]; then
+    echo "cyjh.sh ${CJ_VERSION} (cPanel ${CJ_VERSION})"
+    exit 0
+fi
+if [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; then
+    api_usage
+    exit 0
+fi
 if [ "${CPANEL_SKIP_C_INSTALL:-}" != "1" ]; then
     install_c_command >/dev/null 2>&1 || true
 fi
@@ -1054,6 +1137,9 @@ while true; do
             ;;
         16)
             reset_cpanel_password
+            ;;
+        17)
+            set_docker_mirrors
             ;;
         c|C)
             if [ -f "$0" ]; then

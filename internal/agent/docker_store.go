@@ -28,6 +28,7 @@ type dockerSyncState struct {
 	IconsSynced int    `json:"iconsSynced"`
 	IconErrors  int    `json:"iconErrors"`
 	LastError   string `json:"lastError,omitempty"`
+	LastWarning string `json:"lastWarning,omitempty"`
 }
 
 type dockerHubRepo struct {
@@ -109,6 +110,23 @@ func dockerHubBase() string {
 		return strings.TrimRight(v, "/")
 	}
 	return "https://hub.docker.com/v2"
+}
+
+func dockerHubTimeout() time.Duration {
+	if v := strings.TrimSpace(os.Getenv("CPANEL_DOCKER_HUB_TIMEOUT")); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 5 && n <= 180 {
+			return time.Duration(n) * time.Second
+		}
+	}
+	return 15 * time.Second
+}
+
+func isTimeoutError(err error) bool {
+	if err == nil {
+		return false
+	}
+	s := strings.ToLower(err.Error())
+	return strings.Contains(s, "timeout") || strings.Contains(s, "deadline exceeded")
 }
 
 func safeAppName(raw string) string {
@@ -209,7 +227,8 @@ func (a *Agent) localAppIcon(name string) ([]byte, string, bool) {
 }
 
 func (a *Agent) dockerHubPage(base string, page, pageSize int) ([]dockerHubRepo, error) {
-	client := &http.Client{Timeout: 20 * time.Second}
+	timeout := dockerHubTimeout()
+	client := &http.Client{Timeout: timeout}
 	fetch := func(withOrder bool) ([]dockerHubRepo, error) {
 		endpoint := fmt.Sprintf("%s/repositories/library/?page=%d&page_size=%d", base, page, pageSize)
 		if withOrder {
@@ -240,6 +259,9 @@ func (a *Agent) dockerHubPage(base string, page, pageSize int) ([]dockerHubRepo,
 	}
 	repos, err := fetch(true)
 	if err != nil {
+		if isTimeoutError(err) {
+			return nil, fmt.Errorf("Docker Hub 请求超时（%s）: %v", timeout, err)
+		}
 		return fetch(false)
 	}
 	return repos, nil
@@ -400,45 +422,49 @@ func (a *Agent) syncDockerStore() (map[string]any, error) {
 	a.appsSyncMu.Lock()
 	defer a.appsSyncMu.Unlock()
 	base := dockerHubBase()
-	if err := a.checkSyncURL(base); err != nil {
-		a.recordSyncError(base, err)
-		return nil, badRequest("%s", err.Error())
-	}
+	sources := appstoreSources()
+	start := time.Now()
 	limit := 2000
 	if v := strings.TrimSpace(os.Getenv("CPANEL_DOCKER_SYNC_LIMIT")); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 && n <= 10000 {
 			limit = n
 		}
 	}
-	start := time.Now()
 	const pageSize = 100
 	var repos []dockerHubRepo
-	seen := map[string]bool{}
-	for page := 1; page <= 50 && len(repos) < limit; page++ {
-		batch, err := a.dockerHubPage(base, page, pageSize)
-		if err != nil {
-			a.recordSyncError(base, err)
-			return nil, badRequest("同步 Docker 商店失败: %v", err)
-		}
-		if len(batch) == 0 {
-			break
-		}
-		for _, r := range batch {
-			repoName := r.RepoName
-			if repoName == "" {
-				repoName = r.Name
+	var dockerErr error
+	if sources["docker"] {
+		if err := a.checkSyncURL(base); err != nil {
+			dockerErr = err
+		} else {
+			seen := map[string]bool{}
+			for page := 1; page <= 50 && len(repos) < limit; page++ {
+				batch, err := a.dockerHubPage(base, page, pageSize)
+				if err != nil {
+					dockerErr = fmt.Errorf("同步 Docker 商店失败: %v", err)
+					break
+				}
+				if len(batch) == 0 {
+					break
+				}
+				for _, r := range batch {
+					repoName := r.RepoName
+					if repoName == "" {
+						repoName = r.Name
+					}
+					if repoName == "" || seen[repoName] {
+						continue
+					}
+					seen[repoName] = true
+					repos = append(repos, r)
+					if len(repos) >= limit {
+						break
+					}
+				}
+				if len(batch) < pageSize {
+					break
+				}
 			}
-			if repoName == "" || seen[repoName] {
-				continue
-			}
-			seen[repoName] = true
-			repos = append(repos, r)
-			if len(repos) >= limit {
-				break
-			}
-		}
-		if len(batch) < pageSize {
-			break
 		}
 	}
 	// Keep logo URLs keyed by app name and newly built catalog entries.
@@ -466,15 +492,10 @@ func (a *Agent) syncDockerStore() (map[string]any, error) {
 	client := &http.Client{Timeout: 20 * time.Second}
 	extraDefs := []AppDef{}
 	extraInfo := map[string]any{}
-	sources := appstoreSources()
 	if sources["1panel"] {
 		defs, icons, err := a.fetchOnePanelCatalog(client)
 		if err != nil {
 			extraInfo["1panelError"] = err.Error()
-			if !sources["docker"] {
-				a.recordSyncError(onePanelStoreURL(), err)
-				return nil, badRequest("同步 1Panel 商店失败: %v", err)
-			}
 		} else {
 			extraInfo["1panel"] = len(defs)
 			extraDefs = append(extraDefs, defs...)
@@ -487,10 +508,6 @@ func (a *Agent) syncDockerStore() (map[string]any, error) {
 		defs, icons, err := a.fetchKPanelCatalog(client)
 		if err != nil {
 			extraInfo["kpanelError"] = err.Error()
-			if !sources["docker"] {
-				a.recordSyncError(kPanelStoreURL(), err)
-				return nil, badRequest("同步 kPanel 商店失败: %v", err)
-			}
 		} else {
 			extraInfo["kpanel"] = len(defs)
 			extraDefs = append(extraDefs, defs...)
@@ -498,6 +515,28 @@ func (a *Agent) syncDockerStore() (map[string]any, error) {
 				logoByName[name] = logo
 			}
 		}
+	}
+	if len(repos) == 0 && len(extraDefs) == 0 {
+		var firstErr error
+		firstMsg := ""
+		if dockerErr != nil {
+			firstErr = dockerErr
+			firstMsg = dockerErr.Error()
+		} else if v, ok := extraInfo["1panelError"]; ok {
+			firstMsg = fmt.Sprintf("同步 1Panel 商店失败: %v", v)
+		} else if v, ok := extraInfo["kpanelError"]; ok {
+			firstMsg = fmt.Sprintf("同步 kPanel 商店失败: %v", v)
+		} else {
+			firstMsg = "没有启用可用的应用商店来源"
+		}
+		if firstErr == nil {
+			firstErr = fmt.Errorf("%s", firstMsg)
+		}
+		a.recordSyncError(base, firstErr)
+		return nil, badRequest("%s", firstMsg)
+	}
+	if dockerErr != nil {
+		extraInfo["dockerError"] = dockerErr.Error()
 	}
 	// Rebuild jobs in case extra catalogs added icon URLs.
 	jobs = jobs[:0]
@@ -553,11 +592,14 @@ func (a *Agent) syncDockerStore() (map[string]any, error) {
 		return nil, err
 	}
 	st := dockerSyncState{Source: base, LastSyncAt: time.Now().Unix(), Total: len(out), IconsSynced: syncedIcons, IconErrors: iconErrs}
+	if dockerErr != nil {
+		st.LastWarning = "Docker Hub 不可达，已自动使用 1Panel / kPanel 国内源完成同步"
+	}
 	_ = a.store.Set(dockerSyncKey, st)
 	return map[string]any{
 		"source": base, "total": len(out), "dockedRepos": len(repos), "iconsSynced": syncedIcons,
 		"iconErrors": iconErrs, "durationMs": time.Since(start).Milliseconds(), "lastSyncAt": st.LastSyncAt,
-		"extra": extraInfo,
+		"extra": extraInfo, "warning": st.LastWarning,
 	}, nil
 }
 
