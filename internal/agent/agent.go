@@ -523,6 +523,17 @@ func (a *Agent) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v2/cyjh/info", func(w http.ResponseWriter, r *http.Request) {
 		a.route(w, r, func(r *http.Request) (any, error) { return a.cyjhInfo(), nil })
 	})
+	mux.HandleFunc("POST /api/v2/deps/install", func(w http.ResponseWriter, r *http.Request) {
+		a.route(w, r, func(r *http.Request) (any, error) {
+			var req struct {
+				ID string `json:"id"`
+			}
+			if err := httpx.Decode(r, 4096, &req); err != nil {
+				return nil, badRequest("invalid request: %v", err)
+			}
+			return a.installDependency(req.ID)
+		})
+	})
 	mux.HandleFunc("POST /api/v2/cyjh/run", func(w http.ResponseWriter, r *http.Request) {
 		a.route(w, r, func(r *http.Request) (any, error) {
 			var req struct {

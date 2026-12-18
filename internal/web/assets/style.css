@@ -555,3 +555,152 @@ table tbody tr:hover{background:var(--primary-light-9)}
 .log-line.log-err{color:#ff7b72;background:rgba(248,81,73,.08)}
 .log-line.log-warn{color:#e3b341;background:rgba(187,128,9,.08)}
 .log-empty{color:#8b93a3;text-align:center;padding:24px 12px;font-size:12px}
+
+/* ===== cPanel Web UI refactor: kPanel layout structure + 1Panel color system ===== */
+:root{
+  --primary:#005eeb;
+  --primary-light-1:#1a6ef0;
+  --primary-light-2:#3380f3;
+  --primary-light-3:#4c91f5;
+  --primary-light-8:#0a55c9;
+  --primary-light-9:#eaf2ff;
+  --bg-page:#f0f2f5;
+  --bg-white:#ffffff;
+  --sunken:#f7f8fa;
+  --text-primary:#1f2329;
+  --text-regular:#5c6370;
+  --text-secondary:#8a919f;
+  --border:#dcdfe6;
+  --border-light:#e6e9ef;
+  --border-lighter:#eef0f4;
+  --radius-card:10px;
+  --shadow-card:0 1px 2px rgba(16,24,40,.04),0 4px 14px rgba(16,24,40,.04);
+  --shadow-hover:0 8px 24px rgba(0,94,235,.10);
+  --font:system-ui,-apple-system,"Segoe UI",Roboto,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+}
+html[data-theme="dark"]{
+  --primary:#3d8eff;
+  --primary-light-9:#1f2d44;
+  --bg-page:#1c1f2b;
+  --bg-white:#242633;
+  --sunken:#2a2d3a;
+  --text-primary:#e6e8f2;
+  --text-regular:#b8bccd;
+  --text-secondary:#8c91a6;
+  --border:#3b3f50;
+  --border-light:#343849;
+  --border-lighter:#2e3242;
+  --shadow-card:0 1px 2px rgba(0,0,0,.25),0 6px 18px rgba(0,0,0,.18);
+  --shadow-hover:0 10px 28px rgba(0,0,0,.32);
+}
+html,body{font-family:var(--font);background:var(--bg-page);color:var(--text-regular)}
+#main{padding:18px 22px 30px;max-width:1680px;margin:0 auto;width:100%}
+
+/* kPanel: clean flat sidebar */
+.sidebar{background:var(--bg-white);border-right:1px solid var(--border-light);box-shadow:1px 0 0 rgba(16,24,40,.02)}
+.sidebar::before{display:none}
+.side-logo{height:56px;border-bottom:1px solid var(--border-lighter);padding:0 14px}
+.brand-mark{background:linear-gradient(135deg,#005eeb,#3b8cff);border-radius:8px;box-shadow:0 3px 10px rgba(0,94,235,.28)}
+.brand-name{font-weight:700;letter-spacing:-.01em;color:var(--text-primary)}
+.side-search input{height:32px;border-radius:8px;background:var(--sunken);border-color:transparent}
+.side-search input:focus{background:var(--bg-white);border-color:var(--primary)}
+.side-nav{padding:4px 8px 12px}
+.side-nav .nav-group-title,.side-nav .group-title{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-secondary);font-weight:600;padding:10px 8px 4px}
+.side-nav button,.side-nav .nav-item{height:38px;border-radius:8px;border:1px solid transparent;background:transparent;box-shadow:none;color:var(--text-regular);font-weight:500}
+.side-nav button:hover,.side-nav .nav-item:hover{background:var(--primary-light-9);color:var(--primary);border-color:transparent;filter:none;box-shadow:none}
+.side-nav button.active,.side-nav .nav-item.active,.side-nav .nav-item.on{background:var(--primary-light-9);color:var(--primary);font-weight:600;box-shadow:inset 3px 0 0 var(--primary)}
+.side-user{border-top:1px solid var(--border-lighter);padding:10px 12px}
+.avatar{background:linear-gradient(135deg,#005eeb,#4c91f5);border-radius:8px}
+
+/* sticky compact top bar / tabs like kPanel section bar */
+.tabs-bar{background:var(--bg-white);border-bottom:1px solid var(--border-light);min-height:44px;padding:4px 12px}
+.tabs-bar .tab{height:34px;border-radius:8px 8px 0 0;border:none;border-bottom:2px solid transparent;background:transparent;box-shadow:none;color:var(--text-regular)}
+.tabs-bar .tab.active,.tabs-bar .tab.on{color:var(--primary);border-bottom-color:var(--primary);background:var(--primary-light-9);font-weight:600}
+
+/* cards & tiles */
+.card,.stat,.app,.cluster-card{background:var(--bg-white);border:1px solid var(--border-light);border-radius:var(--radius-card);box-shadow:var(--shadow-card)}
+.card{padding:18px 20px;margin-bottom:16px}
+.card:hover{box-shadow:var(--shadow-hover);border-color:color-mix(in srgb,var(--primary) 22%,var(--border-light))}
+.card h2{font-size:15px;font-weight:650;letter-spacing:-.01em;color:var(--text-primary);margin:0 0 14px;padding:0 0 11px;border-bottom:1px solid var(--border-lighter)}
+.card h2::before{width:3px;height:15px;border-radius:3px;background:linear-gradient(180deg,#005eeb,#69a5ff)}
+.cards{gap:14px;margin-bottom:16px}
+.stat{padding:16px 18px;position:relative;overflow:hidden;transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease}
+.stat::after{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:linear-gradient(180deg,var(--primary),#7fb3ff)}
+.stat:hover{transform:translateY(-2px)}
+.stat .l{font-size:12.5px;color:var(--text-secondary);font-weight:500}
+.stat .v{font-size:25px;font-weight:700;letter-spacing:-.025em;color:var(--text-primary);margin-top:5px}
+.stat .s{font-size:12px;color:var(--text-secondary);margin-top:3px}
+.stat.warn::after{background:linear-gradient(180deg,#e6a23c,#f6c36a)}
+.stat.bad::after{background:linear-gradient(180deg,#f56c6c,#ff9a9a)}
+.grid2{gap:16px}
+
+/* buttons: 1Panel primary + kPanel compact controls */
+button{height:34px;padding:0 14px;border-radius:8px;font-weight:500;font-size:13px;border:1px solid transparent;background:linear-gradient(135deg,#005eeb,#2f7ef5);color:#fff;box-shadow:0 2px 6px rgba(0,94,235,.18);transition:background .15s,border-color .15s,box-shadow .15s,transform .1s}
+button:hover{background:linear-gradient(135deg,#0a55c9,#1a6ef0);border-color:transparent;box-shadow:0 4px 12px rgba(0,94,235,.24);filter:none}
+button:active{transform:translateY(1px)}
+button:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(0,94,235,.25)}
+button.sec{background:var(--bg-white);color:var(--text-regular);border:1px solid var(--border);box-shadow:none;font-weight:500}
+button.sec:hover{background:var(--primary-light-9);border-color:var(--primary-light-3);color:var(--primary);box-shadow:none}
+button.danger,button.sec.danger{background:var(--bg-white);color:var(--danger);border-color:var(--bad-border);box-shadow:none}
+button.danger:hover,button.sec.danger:hover{background:var(--bad-bg);border-color:var(--danger);color:var(--danger)}
+td.act button,.cluster-card button,.ai-actions button{height:28px;padding:0 10px;font-size:12px;border-radius:7px}
+.toolbar{gap:8px;margin-bottom:12px}
+
+/* inputs & selects */
+input,select,textarea{height:34px;border-radius:8px;border:1px solid var(--border);background:var(--bg-white);color:var(--text-primary);font-size:13px;padding:0 11px;transition:border-color .15s,box-shadow .15s,background .15s}
+textarea{height:auto;padding:8px 11px;line-height:1.55}
+input::placeholder,textarea::placeholder{color:var(--text-placeholder)}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px rgba(0,94,235,.14)}
+input[type=checkbox],input[type=radio]{height:auto;padding:0;accent-color:var(--primary)}
+.field{font-size:13px;color:var(--text-regular)}
+.field>span,.field{font-weight:500}
+
+/* tables: kPanel line density */
+.table-wrap{border:1px solid var(--border-lighter);border-radius:8px;overflow:auto}
+table{border-collapse:collapse;font-size:13px}
+thead th{background:var(--sunken);color:var(--text-secondary);font-weight:600;font-size:12px;padding:10px 12px;border-bottom:1px solid var(--border-light);white-space:nowrap}
+tbody td{padding:10px 12px;border-bottom:1px solid var(--border-lighter);vertical-align:middle}
+tbody tr:last-child td{border-bottom:none}
+tbody tr:hover td{background:var(--primary-light-9)}
+code{font-family:var(--mono);font-size:12px;background:var(--sunken);padding:1px 5px;border-radius:4px;color:var(--text-primary)}
+
+/* badges & notes */
+.badge{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:999px;font-size:11.5px;font-weight:600;border:1px solid var(--badge-border);background:var(--badge-bg);color:var(--badge-color)}
+.badge.ok{border-color:var(--ok-border);background:var(--ok-bg);color:var(--ok-color)}
+.badge.warn{border-color:var(--warn-border);background:var(--warn-bg);color:var(--warn-color)}
+.badge.bad{border-color:var(--bad-border);background:var(--bad-bg);color:var(--bad-color)}
+.note{background:var(--sunken);border:1px solid var(--border-lighter);border-left:3px solid var(--primary);border-radius:8px;padding:10px 12px;font-size:12.5px;color:var(--text-regular)}
+.note.err{border-left-color:var(--danger);background:var(--bad-bg);color:var(--bad-color)}
+.note.warn{border-left-color:var(--warning);background:var(--warn-bg);color:var(--warn-color)}
+
+/* dialogs, toasts, terminal & log viewer */
+.modal-root .modal-box,#account-modal .modal-box{border-radius:12px;border:1px solid var(--border-light);box-shadow:0 18px 50px rgba(16,24,40,.25);padding:20px}
+.modal-box h3{font-size:16px;font-weight:650;letter-spacing:-.01em}
+.modal-actions button{height:34px}
+.modal-mask{background:rgba(15,23,42,.45);backdrop-filter:blur(3px)}
+#toast div{border-radius:10px;border:1px solid var(--border-light);border-left:3px solid var(--primary);box-shadow:0 8px 24px rgba(16,24,40,.14)}
+.out,.log-viewer{border-radius:10px;border-color:#2a2e39}
+.app-footer{border-top:1px solid var(--border-lighter);background:var(--bg-white);color:var(--text-secondary);font-size:12px}
+
+/* login page: 1Panel blue visual + kPanel clean form */
+.login-wrap{background:var(--login-bg)}
+.login-card{border-radius:14px;border:1px solid var(--border-light);box-shadow:0 20px 60px rgba(16,24,40,.14);overflow:hidden}
+.login-visual{background:linear-gradient(135deg,#005eeb 0%,#2f7ef5 52%,#7fb3ff 100%)}
+.login-panel{padding:34px 38px}
+.login-heading{font-size:22px;font-weight:700;letter-spacing:-.02em;color:var(--text-primary)}
+.login-submit{height:40px;border-radius:9px;font-size:14px;font-weight:600}
+.login-hint{margin-top:14px;font-size:12px;color:var(--text-secondary);line-height:1.7;text-align:center}
+.login-hint code{color:var(--primary);background:var(--primary-light-9)}
+
+/* kPanel-style headings/scrollbars */
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-thumb{background:var(--scroll-thumb);border-radius:999px;border:2px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-thumb:hover{background:var(--border-hover);background-clip:padding-box}
+.side-scroll::-webkit-scrollbar{width:6px}
+
+@media (max-width:760px){
+  #main{padding:12px 12px 24px}
+  .card{padding:14px}
+  .stat{padding:13px 14px}
+  .login-panel{padding:24px 22px}
+}

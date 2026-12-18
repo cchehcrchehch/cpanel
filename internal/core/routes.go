@@ -51,10 +51,14 @@ func (c *Core) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v2/core/cluster/join-keys/delete", c.protectedHandler(c.handleClusterDeleteJoinKey))
 	mux.HandleFunc("GET /api/v2/core/cluster/tokens", c.protectedHandler(c.handleClusterTokens))
 	mux.HandleFunc("POST /api/v2/core/cluster/tokens/delete", c.protectedHandler(c.handleClusterRevokeToken))
+	mux.HandleFunc("POST /api/v2/core/cluster/bare-key", c.protectedHandler(c.handleClusterBareKey))
 
 	// Cluster node endpoints used by a remote center (one-time code / node token auth)
 	mux.HandleFunc("POST /api/v2/cluster/enroll", c.handleClusterEnroll)
 	mux.HandleFunc("GET /api/v2/cluster/telemetry", c.handleClusterTelemetry)
+	mux.HandleFunc("POST /api/v2/cluster/node-enroll", c.handleClusterNodeEnroll)
+	mux.HandleFunc("POST /api/v2/cluster/node-telemetry", c.handleClusterNodeTelemetry)
+	mux.HandleFunc("GET /api/v2/cluster/join.sh", c.handleClusterJoinScript)
 
 	// AI assistant and gateway
 	mux.HandleFunc("GET /api/v2/core/ai/overview", c.protectedHandler(c.handleAIOverview))

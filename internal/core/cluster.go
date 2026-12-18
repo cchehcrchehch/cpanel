@@ -59,11 +59,22 @@ type ClusterJoinKey struct {
 }
 
 type ClusterNode struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	URL      string `json:"url"`
-	TokenEnc string `json:"tokenEnc"`
-	AddedAt  int64  `json:"addedAt"`
+	ID        string            `json:"id"`
+	Name      string            `json:"name"`
+	URL       string            `json:"url"`
+	TokenEnc  string            `json:"tokenEnc"`
+	AddedAt   int64             `json:"addedAt"`
+	Bare      bool              `json:"bare,omitempty"`
+	Telemetry *ClusterTelemetry `json:"telemetry,omitempty"`
+	LastSeen  int64             `json:"lastSeen,omitempty"`
+}
+
+type ClusterBareKey struct {
+	Hash      string `json:"hash"`
+	Name      string `json:"name,omitempty"`
+	CreatedAt int64  `json:"createdAt"`
+	ExpiresAt int64  `json:"expiresAt"`
+	Used      bool   `json:"used,omitempty"`
 }
 
 type ClusterAuthorizedCenter struct {
@@ -79,6 +90,7 @@ type clusterState struct {
 	Tokens   map[string]ClusterAuthorizedCenter `json:"tokens"`
 	Details  map[string]ClusterHostDetails      `json:"details"`
 	JoinKeys map[string]ClusterJoinKey          `json:"joinKeys"`
+	BareKeys map[string]ClusterBareKey          `json:"bareKeys,omitempty"`
 }
 
 type clusterCode struct {
@@ -235,6 +247,7 @@ type ClusterHost struct {
 	ID                  string            `json:"id"`
 	Name                string            `json:"name"`
 	URL                 string            `json:"url,omitempty"`
+	Bare                bool              `json:"bare,omitempty"`
 	Note                string            `json:"note,omitempty"`
 	Group               string            `json:"group,omitempty"`
 	ExpiryDate          string            `json:"expiryDate,omitempty"`
@@ -285,6 +298,9 @@ func (c *Core) loadClusterState() error {
 	}
 	if st.JoinKeys == nil {
 		st.JoinKeys = map[string]ClusterJoinKey{}
+	}
+	if st.BareKeys == nil {
+		st.BareKeys = map[string]ClusterBareKey{}
 	}
 	// Migrate the earlier split keys once, if present.
 	if len(st.Nodes) == 0 && len(st.Tokens) == 0 {
@@ -491,6 +507,10 @@ func (c *Core) collectClusterHosts(ctx context.Context) []ClusterHost {
 	sem := make(chan struct{}, 8)
 	var wg sync.WaitGroup
 	for i, n := range nodes {
+		if n.Bare {
+			results[i] = c.bareClusterHost(n, details[n.ID])
+			continue
+		}
 		wg.Add(1)
 		go func(i int, n ClusterNode) {
 			defer wg.Done()
@@ -541,9 +561,38 @@ func (c *Core) collectClusterHosts(ctx context.Context) []ClusterHost {
 
 func (c *Core) baseRemoteHost(n ClusterNode, d ClusterHostDetails) ClusterHost {
 	return ClusterHost{
-		ID: n.ID, Name: detailName(d, n.Name), URL: n.URL,
+		ID: n.ID, Name: detailName(d, n.Name), URL: n.URL, Bare: n.Bare,
 		Note: d.Note, Group: d.Group, ExpiryDate: d.ExpiryDate, Price: d.Price, AddedAt: n.AddedAt,
 	}
+}
+
+func (c *Core) bareClusterHost(n ClusterNode, d ClusterHostDetails) ClusterHost {
+	h := c.baseRemoteHost(n, d)
+	now := time.Now().Unix()
+	h.LastCheckedAt = now
+	if n.LastSeen > 0 {
+		h.LastSuccessAt = n.LastSeen
+	}
+	if n.Telemetry != nil {
+		tel := *n.Telemetry
+		tel.NodeID = n.ID
+		if tel.PanelName == "" {
+			tel.PanelName = detailName(d, n.Name)
+		}
+		h.Telemetry = &tel
+	}
+	age := now - n.LastSeen
+	switch {
+	case n.LastSeen > 0 && age <= 120 && n.Telemetry != nil:
+		h.Status = "online"
+	case n.LastSeen > 0 && age <= 600 && n.Telemetry != nil:
+		h.Status = "degraded"
+		h.Error = fmt.Sprintf("最近上报于 %d 秒前", age)
+	default:
+		h.Status = "offline"
+		h.Error = "节点尚未上报遥测数据"
+	}
+	return h
 }
 
 func (c *Core) fetchRemoteHost(ctx context.Context, n ClusterNode, d ClusterHostDetails) ClusterHost {

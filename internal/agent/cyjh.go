@@ -55,6 +55,7 @@ func (a *Agent) findCyjhScript() string {
 			filepath.Join(a.cfg.DataDir, "cyjh.sh"),
 			"/opt/cyjh.sh",
 			"/usr/local/bin/cyjh.sh",
+			"/usr/local/share/cpanel/cyjh.sh",
 			"/root/cyjh.sh",
 		)
 	}

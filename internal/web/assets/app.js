@@ -195,6 +195,7 @@ async function boot() {
       state.csrf = cur.csrfToken || '';
       state.panelName = cur.panelName || 'cPanel';
       state.version = cur.version || '';
+      await refreshVirtCaps();
       showApp();
       go('dashboard');
       return;
@@ -262,6 +263,7 @@ async function doLogin(ev) {
     state.panelName = d.panelName || 'cPanel';
     state.version = d.version || '';
     $('#login-pass').value = '';
+    await refreshVirtCaps();
     showApp();
     go('dashboard');
     if (d.showAccountPrompt) showAccountDialog();
@@ -437,11 +439,45 @@ function renderMenuItems(list, trail, level, force) {
   return html;
 }
 
+function virtualizationSupport() {
+  const caps = state.virtCaps;
+  if (!caps) return { kvm: true, lxc: true, any: true };
+  const k = caps.kvm || {};
+  const l = caps.lxc || {};
+  const kvm = !!(k.installed || k.compatible);
+  const lxc = !!l.installed;
+  return { kvm, lxc, any: kvm || lxc };
+}
+
+async function refreshVirtCaps() {
+  try {
+    state.virtCaps = await api('/virt/overview');
+  } catch (e) {
+    state.virtCaps = null;
+  }
+  renderSidebar();
+}
+
+function visibleMenuItems(list) {
+  const v = virtualizationSupport();
+  return list.map(item => {
+    if (item.label === '虚拟化' && item.children) {
+      const children = item.children.filter(c => c.id === 'kvm' ? v.kvm : c.id === 'lxc' ? v.lxc : true);
+      return children.length ? Object.assign({}, item, { children }) : null;
+    }
+    if (item.children) {
+      const children = visibleMenuItems(item.children);
+      return children.length ? Object.assign({}, item, { children }) : null;
+    }
+    return item;
+  }).filter(Boolean);
+}
+
 function renderSidebar() {
   loadMenuState();
   const nav = $('#nav');
   if (!nav) return;
-  nav.innerHTML = renderMenuItems(MENU, [], 0, false);
+  nav.innerHTML = renderMenuItems(visibleMenuItems(MENU), [], 0, false);
   $$('[data-view]', nav).forEach(b => b.onclick = () => go(b.dataset.view));
   $$('[data-group-toggle]', nav).forEach(b => b.onclick = () => {
     const key = b.dataset.groupToggle;
@@ -557,6 +593,7 @@ views.cluster = async () => {
         <button class="sec" id="cluster-refresh">强制刷新</button>
         <button id="cluster-enroll-btn">生成一次性接入密钥</button>
         <button class="sec" id="cluster-dyn-btn">生成动态接入密钥</button>
+        <button class="sec" id="cluster-bare-btn">生成裸机节点密钥</button>
         <span class="muted">本机自动纳入集群；一次性密钥 5 分钟内仅可用一次；动态密钥可重复使用直到删除</span>
       </div>
       <div id="cluster-enroll-box" class="note" style="display:none"></div>
@@ -647,11 +684,12 @@ views.cluster = async () => {
         <div class="cluster-head">
           <h3>${esc(h.name || h.id)}</h3>
           ${h.isLocal ? '<span class="badge">本机</span>' : ''}
+          ${h.bare ? '<span class="badge">裸机节点</span>' : ''}
           ${h.group ? `<span class="badge">${esc(h.group)}</span>` : ''}
           <span class="spacer"></span>
           <span class="badge ${cls}">${txt}</span>
         </div>
-        <div class="cluster-meta">${esc(h.url || 'Unix Socket 本地执行面')}${h.note ? ' · ' + esc(h.note) : ''}</div>
+        <div class="cluster-meta">${esc(h.bare ? '裸机节点（遥测推送）' : (h.url || 'Unix Socket 本地执行面'))}${h.note ? ' · ' + esc(h.note) : ''}</div>
         <div class="cluster-metrics">
           <div>CPU <b>${tel.cpuPercent != null ? Number(tel.cpuPercent).toFixed(1) + '%' : '—'}</b></div>
           <div>内存 <b>${tel.memTotal ? fmtBytes(tel.memUsed) + ' / ' + fmtBytes(tel.memTotal) : '—'}</b></div>
@@ -670,7 +708,7 @@ views.cluster = async () => {
         <div class="cluster-foot">
           <span>最近成功：${h.lastSuccessAt ? fmtTime(h.lastSuccessAt) : '—'}</span>
           <span class="spacer"></span>
-          <a class="badge" href="${esc(h.url || location.origin)}" target="_blank" rel="noopener" title="在新窗口打开该节点面板">打开面板</a>
+          ${h.bare ? '' : `<a class="badge" href="${esc(h.url || location.origin)}" target="_blank" rel="noopener" title="在新窗口打开该节点面板">打开面板</a>`}
           <button class="sec" data-cluster-edit="${esc(h.id)}">编辑资料</button>
           ${h.isLocal ? '' : `<button class="sec danger" data-cluster-del="${esc(h.id)}">移除</button>`}
         </div>
@@ -767,6 +805,20 @@ views.cluster = async () => {
       if (r.resourceVersion) state.clusterVersion = r.resourceVersion;
       showKey(r.key, `可重复使用，删除后失效 · 名称 ${r.name}${r.address ? ' · 节点地址 ' + r.address : ''}`);
       loadJoinKeys();
+    } catch (e) { toast(e.message, true); }
+  };
+  $('#cluster-bare-btn').onclick = async () => {
+    try {
+      const r = await api('/core/cluster/bare-key', { method: 'POST', body: {} });
+      if (r.resourceVersion) state.clusterVersion = r.resourceVersion;
+      const cmd = `curl -fsSL ${location.origin}/api/v2/cluster/join.sh | bash -s -- ${location.origin} ${r.token}`;
+      const box = $('#cluster-enroll-box');
+      box.style.display = 'block';
+      box.innerHTML = `<b>裸机节点接入命令</b>（在未安装 cPanel 的 Linux 服务器上以 root 执行）：<textarea id="cluster-bare-cmd" readonly rows="3" spellcheck="false" style="width:100%;margin-top:8px;font-family:var(--mono);font-size:12px;word-break:break-all">${esc(cmd)}</textarea><div class="toolbar" style="margin:8px 0 0"><button class="sec" id="cluster-bare-copy">复制接入命令</button><span class="muted">密钥 30 分钟内有效且仅可使用一次；执行后节点会自动注册并每 30 秒上报遥测</span></div>`;
+      $('#cluster-bare-copy').onclick = async () => {
+        try { await navigator.clipboard.writeText(cmd); toast('接入命令已复制'); }
+        catch (e) { const el = $('#cluster-bare-cmd'); el.select(); toast('请手动复制接入命令'); }
+      };
     } catch (e) { toast(e.message, true); }
   };
   $('#cluster-add-btn').onclick = async () => {
@@ -1711,7 +1763,7 @@ views.kvm = async () => {
     ];
     main().innerHTML = `
       <div class="card">
-        <h2>虚拟化管理 <span class="badge ${d.installed ? 'ok' : 'warn'}">${d.installed ? 'libvirt 可用' : '未安装'}</span></h2>
+        <h2>虚拟化管理 <span class="badge ${d.installed ? 'ok' : 'warn'}">${d.installed ? 'libvirt 可用' : '未安装'}</span>${d.installed ? '' : ' <button class="sec" id="kvm-install-deps" type="button">一键安装 KVM 依赖</button>'}</h2>
         <div class="toolbar">
           <button id="kvm-create-toggle">新建虚拟机</button>
           <input id="kvm-search" class="grow" placeholder="搜索虚拟机名称…">
@@ -1747,7 +1799,10 @@ views.kvm = async () => {
       $$('#kvm-rows tr').forEach(tr => { tr.style.display = !q || (tr.dataset.vname || '').includes(q) ? '' : 'none'; });
     };
     const card = $('#kvm-create-card');
-    $('#kvm-create-toggle').onclick = () => { card.style.display = card.style.display === 'none' ? 'block' : 'none'; if (card.style.display === 'block') card.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); };
+    const kvmCreateBtn = $('#kvm-create-toggle');
+    if (kvmCreateBtn) kvmCreateBtn.onclick = () => { card.style.display = card.style.display === 'none' ? 'block' : 'none'; if (card.style.display === 'block') card.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); };
+    const kvmDepBtn = $('#kvm-install-deps');
+    if (kvmDepBtn) kvmDepBtn.onclick = () => installDependency('kvm', 'KVM / libvirt', kvmDepBtn, async () => { await load(); });
     $('#kvm-create-cancel').onclick = () => { card.style.display = 'none'; };
     $('#kvm-create-submit').onclick = async () => {
       const body = { name: $('#kvm-new-name').value.trim(), vcpus: +$('#kvm-new-vcpus').value || 1, memoryMB: +$('#kvm-new-mem').value || 1024, diskGB: +$('#kvm-new-disk').value || 10, iso: $('#kvm-new-iso').value, network: $('#kvm-new-net').value.trim() || 'default' };
@@ -1813,7 +1868,7 @@ views.lxc = async () => {
       </tr>`).join('') || '<tr><td class="muted" colspan="4">暂无 LXC 容器</td></tr>';
     main().innerHTML = `
       <div class="card">
-        <h2>LXC 容器 <span class="badge ${d.installed ? 'ok' : 'warn'}">${d.installed ? 'LXC 可用' : '未安装'}</span></h2>
+        <h2>LXC 容器 <span class="badge ${d.installed ? 'ok' : 'warn'}">${d.installed ? 'LXC 可用' : '未安装'}</span>${d.installed ? '' : ' <button class="sec" id="lxc-install-deps" type="button">一键安装 LXC</button>'}</h2>
         <div class="toolbar" style="margin-bottom:0"><button class="sec" id="lxc-refresh">刷新</button><span class="muted">${esc(d.reason || (d.compatible ? '基于 lxc-* 管理系统级容器' : '当前环境不支持 LXC（如面板运行在容器内）'))}</span></div>
       </div>
       <div class="card">
@@ -1828,6 +1883,8 @@ views.lxc = async () => {
         <div class="table-wrap"><table><thead><tr><th>名称</th><th>状态</th><th>IP</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
       </div>`;
     $('#lxc-refresh').onclick = () => load().catch(e => toast(e.message, true));
+    const lxcDepBtn = $('#lxc-install-deps');
+    if (lxcDepBtn) lxcDepBtn.onclick = () => installDependency('lxc', 'LXC', lxcDepBtn, async () => { await load(); });
     $('#lxc-create').onclick = async () => {
       const name = $('#lxc-name').value.trim();
       if (!name) { toast('请输入容器名称', true); return; }
@@ -1846,6 +1903,18 @@ views.lxc = async () => {
 };
 
 /* --- databases: external/local database profiles, TCP test, CLI query --- */
+
+async function installDependency(id, label, btn, after) {
+  if (!(await uiConfirm(`一键安装 ${label}？将使用系统包管理器安装所需依赖，耗时取决于网络。`, '一键安装依赖'))) return;
+  const old = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = '安装中…'; }
+  try {
+    const r = await api('/deps/install', { method: 'POST', body: { id } });
+    await uiInfo(`${label} 安装完成`, (r.output || r.message || '安装完成').slice(-4000));
+    if (after) await after();
+  } catch (e) { toast(e.message, true); }
+  finally { if (btn) { btn.disabled = false; btn.textContent = old; } }
+}
 
 async function copyToClipboard(text, okMsg = '已复制') {
   try {
@@ -1894,6 +1963,7 @@ views.databases = async () => {
         <label class="field">备注<input id="db-note" maxlength="200"></label>
       </div>
       <div class="toolbar" style="margin-bottom:0"><button id="db-save">保存档案</button><button class="sec" id="db-reset">重置表单</button><span class="muted">密码 AES-GCM 加密保存；查询通过本机 mysql / psql / redis-cli 执行，密码只通过环境变量传递</span></div>
+      <div class="toolbar" style="margin-top:10px;margin-bottom:0"><span class="muted">查询客户端一键安装：</span><button class="sec" type="button" data-dep-install="db-mysql" data-dep-label="MySQL 客户端">mysql 客户端</button><button class="sec" type="button" data-dep-install="db-postgres" data-dep-label="PostgreSQL 客户端">psql 客户端</button><button class="sec" type="button" data-dep-install="db-redis" data-dep-label="Redis 客户端">redis-cli</button></div>
     </div>
     <div class="card"><h2>数据库连接 <span class="badge" id="db-count">0</span></h2>
       <div class="toolbar">
@@ -2071,6 +2141,7 @@ views.databases = async () => {
   $('#db-search').oninput = () => { keyword = $('#db-search').value; renderList(); };
   $('#db-type-filter').onchange = () => { typeFilter = $('#db-type-filter').value; renderList(); };
   $('#db-refresh').onclick = async () => { try { await load(); toast('已刷新'); } catch (e) { toast(e.message, true); } };
+  $$('[data-dep-install]').forEach(b => b.onclick = () => installDependency(b.dataset.depInstall, b.dataset.depLabel, b));
   $('#db-save').onclick = async () => {
     const name = $('#db-name').value.trim();
     const host = $('#db-host').value.trim();
@@ -3141,7 +3212,18 @@ views.containers = async () => {
     });
   };
   renderTabs();
-  await load().catch(e => { const p = $('#ct-panel'); if (p) p.innerHTML = `<div class="card"><div class="note err">${esc(e.message)}</div></div>`; });
+  await load().catch(e => {
+    const p = $('#ct-panel');
+    if (!p) return;
+    const msg = String(e.message || '');
+    if (/docker is not available|docker 不可用/i.test(msg)) {
+      p.innerHTML = `<div class="card"><div class="note err">${esc(msg)}</div><div class="toolbar" style="margin-top:10px;margin-bottom:0"><button id="ct-install-docker" type="button">一键安装 Docker</button></div></div>`;
+      const btn = $('#ct-install-docker');
+      btn.onclick = () => installDependency('docker', 'Docker', btn, async () => { await load().catch(() => { }); });
+    } else {
+      p.innerHTML = `<div class="card"><div class="note err">${esc(msg)}</div></div>`;
+    }
+  });
 };
 
 /* --- apps ---------------------------------------------------------------- */
@@ -3164,7 +3246,8 @@ views.apps = async () => {
       if (cat !== '全部' && a.category !== cat) return false;
       if (onlyInstalled && !a.installed) return false;
       if (!kw) return true;
-      return `${a.title || ''} ${a.name || ''} ${a.description || ''} ${(a.tags || []).join(' ')} ${a.category || ''}`.toLowerCase().includes(kw);
+      const hay = `${a.title || ''} ${a.name || ''} ${a.description || ''} ${(a.tags || []).join(' ')} ${a.category || ''} ${a.image || ''}`.toLowerCase();
+      return kw.split(/\s+/).filter(Boolean).every(t => hay.includes(t));
     });
     const cards = list.map(a => `
       <div class="app">
@@ -3180,6 +3263,7 @@ views.apps = async () => {
         <div class="app-meta"><code>${esc(a.image || '')}</code>${(a.ports || []).length ? ' · 端口 ' + esc((a.ports || []).join(', ')) : ''}</div>
         <div class="app-actions">
           <button class="sec" data-app-detail="${esc(a.name)}">详情</button>
+          ${a.image && !(a.tags || []).some(t => t === '1Panel 商店' || t === 'kPanel 商店') ? `<button class="sec" data-pull-image="${esc(a.image)}" data-pull-name="${esc(a.name)}" ${dockerAvailable ? '' : 'disabled'} title="仅下载镜像，不创建容器">下载镜像</button>` : ''}
           <span style="flex:1"></span>
           ${a.installed
         ? `<button class="sec danger" data-uninstall="${esc(a.name)}">卸载</button>`
@@ -3188,9 +3272,10 @@ views.apps = async () => {
       </div>`).join('') || '<div class="muted" style="padding:20px">没有匹配的应用</div>';
     main().innerHTML = `
       <div class="card">
-        <h2>应用商店 <span class="badge">${apps.length}</span> ${dockerAvailable ? '' : '<span class="badge warn">Docker 不可用，仅可查看目录</span>'}</h2>
+        <h2>应用商店 <span class="badge">${apps.length}</span> ${dockerAvailable ? '' : '<span class="badge warn">Docker 不可用，仅可查看目录</span> <button class="sec" id="apps-install-docker" type="button">一键安装 Docker</button>'}</h2>
         <div class="toolbar">
-          <input id="apps-search" class="grow" placeholder="搜索应用名、描述、标签…" value="${esc(q)}">
+          <input id="apps-search" class="grow" placeholder="搜索应用名、描述、标签、镜像名…（支持空格分隔多关键词）" value="${esc(q)}">
+          <button class="sec" id="apps-search-clear">清空搜索</button>
           <button class="sec" id="apps-refresh">刷新</button>
           <button class="sec" id="apps-sync">同步应用商店</button>
           <label style="display:flex;align-items:center;gap:6px"><input id="apps-installed-only" type="checkbox" style="width:auto" ${onlyInstalled ? 'checked' : ''}> 仅看已安装</label>
@@ -3204,9 +3289,13 @@ views.apps = async () => {
       <div class="card"><h2>安装任务</h2><div id="apps-tasks" class="muted">加载中…</div></div>`;
     const search = $('#apps-search');
     search.oninput = () => { q = search.value; const pos = search.selectionStart; render(); const ns = $('#apps-search'); if (ns) { ns.focus(); try { ns.setSelectionRange(pos, pos); } catch (e) { } } };
+    search.onkeydown = ev => { if (ev.key === 'Escape') { q = ''; render(); } };
+    $('#apps-search-clear').onclick = () => { q = ''; render(); const ns = $('#apps-search'); if (ns) ns.focus(); };
     $$('[data-app-cat]').forEach(b => b.onclick = () => { cat = b.dataset.appCat; render(); });
     $('#apps-installed-only').onchange = ev => { onlyInstalled = ev.target.checked; render(); };
     $('#apps-refresh').onclick = () => load().catch(e => toast(e.message, true));
+    const appsDockerBtn = $('#apps-install-docker');
+    if (appsDockerBtn) appsDockerBtn.onclick = () => installDependency('docker', 'Docker', appsDockerBtn, async () => { await load(); });
     $('#apps-sync').onclick = async () => {
       if (!(await uiConfirm('同步应用商店目录与图标？将尝试 Docker Hub（可用中国大陆镜像源拉取镜像）、1Panel 应用商店与 kPanel 应用市场；Docker Hub 超时会自动跳过并继续同步其他来源。', '同步应用商店'))) return;
       const btn = $('#apps-sync'); btn.disabled = true; btn.textContent = '同步中…';
@@ -3227,6 +3316,22 @@ views.apps = async () => {
       } catch (e) { toast(e.message, true); btn.disabled = false; btn.textContent = '同步应用商店'; }
     };
     $$('[data-app-detail]').forEach(b => b.onclick = () => showDetail(b.dataset.appDetail));
+    $$('[data-pull-image]').forEach(b => b.onclick = async () => {
+      const btn = b;
+      const old = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = '下载中…';
+      try {
+        const r = await api('/images/pull', { method: 'POST', body: { image: b.dataset.pullImage } });
+        toast(r.mirror ? `镜像下载完成（来源：${r.mirror}）` : '镜像下载完成');
+        btn.textContent = '已下载';
+        setTimeout(() => { btn.disabled = false; btn.textContent = old; }, 1500);
+      } catch (e) {
+        toast(e.message, true);
+        btn.disabled = false;
+        btn.textContent = old;
+      }
+    });
     $$('[data-install]').forEach(b => b.onclick = async () => {
       const name = b.dataset.install;
       if (!(await uiConfirm(`确认安装 ${name}？将拉取镜像并创建容器。`, '安装应用'))) return;
@@ -3370,7 +3475,9 @@ views.websites = async () => {
       ['静态站点', staticCount, ''],
     ];
     $('#site-summary').innerHTML = tiles.map(([l, v, s]) => `<div class="stat"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${esc(String(s))}</div></div>`).join('');
-    $('#site-nginx-badge').innerHTML = nginxAvailable ? '<span class="badge ok">nginx 可用</span>' : '<span class="badge warn">nginx 未安装，仅生成配置</span>';
+    $('#site-nginx-badge').innerHTML = nginxAvailable ? '<span class="badge ok">nginx 可用</span>' : '<span class="badge warn">nginx 未安装，仅生成配置</span> <button class="sec" id="site-install-nginx" type="button">一键安装 nginx</button>';
+    const siteNginxDep = $('#site-install-nginx');
+    if (siteNginxDep) siteNginxDep.onclick = () => installDependency('nginx', 'Nginx', siteNginxDep, async () => { await load(); });
     const q = keyword.trim().toLowerCase();
     const list = items.filter(s => {
       if (typeFilter !== 'all' && s.type !== typeFilter) return false;
