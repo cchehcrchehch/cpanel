@@ -40,6 +40,7 @@ func TestDockerStoreSyncIconsAndDetection(t *testing.T) {
 	defer hub.Close()
 	hubURL = hub.URL
 	t.Setenv("CPANEL_DOCKER_HUB_API", hubURL)
+	t.Setenv("CPANEL_APPSTORE_SOURCES", "docker")
 
 	cfg := &config.Config{DataDir: t.TempDir(), FileRoots: t.TempDir(), SocketPath: filepath.Join(t.TempDir(), "agent.sock")}
 	st, err := store.Open(filepath.Join(cfg.DataDir, "agent.json"))
@@ -122,6 +123,7 @@ func TestDockerHubPageFailureRecordsError(t *testing.T) {
 	}))
 	defer bad.Close()
 	t.Setenv("CPANEL_DOCKER_HUB_API", bad.URL)
+	t.Setenv("CPANEL_APPSTORE_SOURCES", "docker")
 	cfg := &config.Config{DataDir: t.TempDir(), FileRoots: t.TempDir(), SocketPath: filepath.Join(t.TempDir(), "agent.sock")}
 	st, _ := store.Open(filepath.Join(cfg.DataDir, "agent.json"))
 	ag := New(cfg, st)

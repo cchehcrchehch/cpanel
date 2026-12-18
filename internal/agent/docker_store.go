@@ -463,7 +463,48 @@ func (a *Agent) syncDockerStore() (map[string]any, error) {
 	for name, logo := range logoByName {
 		jobs = append(jobs, iconJob{name: name, logo: logo})
 	}
-	client := &http.Client{Timeout: 12 * time.Second}
+	client := &http.Client{Timeout: 20 * time.Second}
+	extraDefs := []AppDef{}
+	extraInfo := map[string]any{}
+	sources := appstoreSources()
+	if sources["1panel"] {
+		defs, icons, err := a.fetchOnePanelCatalog(client)
+		if err != nil {
+			extraInfo["1panelError"] = err.Error()
+			if !sources["docker"] {
+				a.recordSyncError(onePanelStoreURL(), err)
+				return nil, badRequest("同步 1Panel 商店失败: %v", err)
+			}
+		} else {
+			extraInfo["1panel"] = len(defs)
+			extraDefs = append(extraDefs, defs...)
+			for name, logo := range icons {
+				logoByName[name] = logo
+			}
+		}
+	}
+	if sources["kpanel"] {
+		defs, icons, err := a.fetchKPanelCatalog(client)
+		if err != nil {
+			extraInfo["kpanelError"] = err.Error()
+			if !sources["docker"] {
+				a.recordSyncError(kPanelStoreURL(), err)
+				return nil, badRequest("同步 kPanel 商店失败: %v", err)
+			}
+		} else {
+			extraInfo["kpanel"] = len(defs)
+			extraDefs = append(extraDefs, defs...)
+			for name, logo := range icons {
+				logoByName[name] = logo
+			}
+		}
+	}
+	// Rebuild jobs in case extra catalogs added icon URLs.
+	jobs = jobs[:0]
+	for name, logo := range logoByName {
+		jobs = append(jobs, iconJob{name: name, logo: logo})
+	}
+
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	sem := make(chan struct{}, 8)
@@ -501,6 +542,13 @@ func (a *Agent) syncDockerStore() (map[string]any, error) {
 		added[def.Name] = true
 		out = append(out, def)
 	}
+	for _, def := range extraDefs {
+		if def.Name == "" || builtin[def.Name] || added[def.Name] {
+			continue
+		}
+		added[def.Name] = true
+		out = append(out, def)
+	}
 	if err := a.store.Set(dockerCatalogKey, out); err != nil {
 		return nil, err
 	}
@@ -509,6 +557,7 @@ func (a *Agent) syncDockerStore() (map[string]any, error) {
 	return map[string]any{
 		"source": base, "total": len(out), "dockedRepos": len(repos), "iconsSynced": syncedIcons,
 		"iconErrors": iconErrs, "durationMs": time.Since(start).Milliseconds(), "lastSyncAt": st.LastSyncAt,
+		"extra": extraInfo,
 	}, nil
 }
 

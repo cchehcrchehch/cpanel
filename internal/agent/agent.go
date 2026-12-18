@@ -290,6 +290,9 @@ func (a *Agent) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v2/kvm/config", func(w http.ResponseWriter, r *http.Request) {
 		a.route(w, r, func(r *http.Request) (any, error) { return a.kvmConfig(r.URL.Query().Get("name")) })
 	})
+	mux.HandleFunc("GET /api/v2/kvm/monitor", func(w http.ResponseWriter, r *http.Request) {
+		a.route(w, r, func(r *http.Request) (any, error) { return a.kvmMonitor(r.URL.Query().Get("name")) })
+	})
 	mux.HandleFunc("POST /api/v2/kvm/create", func(w http.ResponseWriter, r *http.Request) {
 		a.route(w, r, func(r *http.Request) (any, error) {
 			var req kvmCreateReq

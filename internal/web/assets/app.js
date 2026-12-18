@@ -1467,6 +1467,213 @@ views.dashboard = async () => {
 
 /* --- virtualization: KVM (virsh) and LXC (lxc-*) --- */
 
+function drawVmChart(canvasId, series, opts = {}) {
+  const canvas = document.getElementById(canvasId);
+  if (!canvas) return;
+  const dpr = window.devicePixelRatio || 1;
+  const cssW = canvas.clientWidth || 320;
+  const cssH = 150;
+  if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(cssH * dpr);
+  }
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cssW, cssH);
+  const pad = { l: 48, r: 10, t: 10, b: 16 };
+  const w = cssW - pad.l - pad.r;
+  const h = cssH - pad.t - pad.b;
+  let maxV = opts.maxY || 0;
+  series.forEach(s => (s.values || []).forEach(v => { if (v > maxV) maxV = v; }));
+  if (!maxV || maxV <= 0) maxV = opts.maxY || 1;
+  if (!opts.maxY) maxV *= 1.15;
+  const fmt = opts.fmt || (v => String(Math.round(v)));
+  ctx.font = '10px sans-serif';
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  ctx.strokeStyle = 'rgba(128,128,128,.25)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = pad.t + h * i / 4;
+    ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(pad.l + w, y); ctx.stroke();
+    ctx.fillStyle = '#8b93a3';
+    ctx.fillText(fmt(maxV * (1 - i / 4)), pad.l - 5, y);
+  }
+  const n = Math.max(1, ...series.map(s => (s.values || []).length));
+  series.forEach(s => {
+    const vals = s.values || [];
+    if (!vals.length) return;
+    ctx.strokeStyle = s.color;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    vals.forEach((val, i) => {
+      const x = pad.l + (n === 1 ? w : w * i / (n - 1));
+      const y = pad.t + h - Math.min(1, Math.max(0, val / maxV)) * h;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+    if (opts.fill !== false && vals.length > 1) {
+      ctx.globalAlpha = 0.12;
+      ctx.fillStyle = s.color;
+      ctx.lineTo(pad.l + w, pad.t + h);
+      ctx.lineTo(pad.l, pad.t + h);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+  });
+}
+
+function openVmMonitor(name) {
+  const old = document.getElementById('vm-monitor-modal');
+  if (old) old.remove();
+  const el = document.createElement('div');
+  el.id = 'vm-monitor-modal';
+  el.className = 'vm-monitor-modal';
+  el.innerHTML = `<div class="vm-monitor-mask"></div>
+    <div class="vm-monitor-box">
+      <div class="vm-monitor-head">
+        <div>
+          <div class="vm-title">${esc(name)} <span id="vm-mon-state" class="badge">加载中…</span></div>
+          <div class="muted" id="vm-mon-sub">正在连接 libvirt 获取监控数据…</div>
+        </div>
+        <div class="toolbar" style="margin:0">
+          <button class="sec" id="vm-mon-pause" type="button">暂停轮询</button>
+          <button class="sec" id="vm-mon-refresh" type="button">立即刷新</button>
+          <button class="sec" id="vm-mon-close" type="button">关闭</button>
+        </div>
+      </div>
+      <div class="cards vm-mon-cards" id="vm-mon-cards"></div>
+      <div class="vm-mon-charts">
+        <div class="vm-mon-chart">
+          <div class="vm-mon-chart-title">CPU / 内存使用率</div>
+          <canvas id="vm-chart-cpu"></canvas>
+          <div class="vm-legend"><span class="dot cpu"></span>CPU <b id="vm-leg-cpu">0%</b><span class="dot mem"></span>内存 <b id="vm-leg-mem">0%</b></div>
+        </div>
+        <div class="vm-mon-chart">
+          <div class="vm-mon-chart-title">网络流量</div>
+          <canvas id="vm-chart-net"></canvas>
+          <div class="vm-legend"><span class="dot rx"></span>接收 <b id="vm-leg-rx">0 B/s</b><span class="dot tx"></span>发送 <b id="vm-leg-tx">0 B/s</b></div>
+        </div>
+        <div class="vm-mon-chart">
+          <div class="vm-mon-chart-title">磁盘 I/O</div>
+          <canvas id="vm-chart-disk"></canvas>
+          <div class="vm-legend"><span class="dot rd"></span>读取 <b id="vm-leg-rd">0 B/s</b><span class="dot wr"></span>写入 <b id="vm-leg-wr">0 B/s</b></div>
+        </div>
+      </div>
+      <div class="vm-mon-details" id="vm-mon-details"></div>
+    </div>`;
+  document.body.appendChild(el);
+  const hist = { cpu: [], mem: [], rx: [], tx: [], rd: [], wr: [] };
+  const MAX = 30;
+  let last = null;
+  let paused = false;
+  let timer = null;
+  let quickTimer = null;
+  const rate = v => fmtBytes(Math.max(0, Math.round(v || 0))) + '/s';
+  const sum = (arr, key) => (arr || []).reduce((acc, x) => acc + (Number(x[key]) || 0), 0);
+  const push = (arr, v) => { arr.push(v); if (arr.length > MAX) arr.shift(); };
+  const close = () => {
+    if (timer) clearInterval(timer);
+    if (quickTimer) clearTimeout(quickTimer);
+    document.removeEventListener('keydown', onKey);
+    el.remove();
+  };
+  const onKey = ev => { if (ev.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+  el.querySelector('.vm-monitor-mask').onclick = close;
+  el.querySelector('#vm-mon-close').onclick = close;
+  el.querySelector('#vm-mon-pause').onclick = () => {
+    paused = !paused;
+    el.querySelector('#vm-mon-pause').textContent = paused ? '继续轮询' : '暂停轮询';
+    if (!paused) tick();
+  };
+  el.querySelector('#vm-mon-refresh').onclick = () => tick();
+  const updateView = (snap, cpuPct, memPct, rxRate, txRate, rdRate, wrRate) => {
+    const state = String(snap.state || 'unknown');
+    const stateEl = document.getElementById('vm-mon-state');
+    stateEl.textContent = state;
+    stateEl.className = 'badge ' + (state === 'running' ? 'ok' : (state === 'paused' || state === 'blocked' ? 'warn' : ''));
+    const maxMem = snap.memoryMaximum || 0;
+    const curMem = snap.memoryCurrent || 0;
+    const tiles = [
+      ['CPU 使用率', cpuPct.toFixed(1) + '%', `${snap.vcpus || 1} vCPU`, cpuPct > 90 ? 'bad' : (cpuPct > 75 ? 'warn' : '')],
+      ['内存使用率', memPct.toFixed(1) + '%', `${fmtBytes(curMem)} / ${fmtBytes(maxMem)}`, memPct > 90 ? 'bad' : (memPct > 75 ? 'warn' : '')],
+      ['网络速率', rate(rxRate) + ' ↓', rate(txRate) + ' ↑', ''],
+      ['磁盘 I/O', rate(rdRate) + ' 读', rate(wrRate) + ' 写', ''],
+    ];
+    document.getElementById('vm-mon-cards').innerHTML = tiles.map(([l, v, s, tone]) => `<div class="stat ${tone}"><div class="l">${l}</div><div class="v">${esc(v)}</div><div class="s">${esc(s)}</div></div>`).join('');
+    document.getElementById('vm-leg-cpu').textContent = cpuPct.toFixed(1) + '%';
+    document.getElementById('vm-leg-mem').textContent = memPct.toFixed(1) + '%';
+    document.getElementById('vm-leg-rx').textContent = rate(rxRate);
+    document.getElementById('vm-leg-tx').textContent = rate(txRate);
+    document.getElementById('vm-leg-rd').textContent = rate(rdRate);
+    document.getElementById('vm-leg-wr').textContent = rate(wrRate);
+    document.getElementById('vm-mon-sub').textContent = `最后更新 ${new Date().toLocaleTimeString()} · 每 2 秒刷新`;
+    drawVmChart('vm-chart-cpu', [{ values: hist.cpu, color: '#f59e0b' }, { values: hist.mem, color: '#3b82f6' }], { maxY: 100, fmt: v => Math.round(v) + '%' });
+    drawVmChart('vm-chart-net', [{ values: hist.rx, color: '#10b981' }, { values: hist.tx, color: '#8b5cf6' }], { fmt: v => fmtBytes(v) + '/s' });
+    drawVmChart('vm-chart-disk', [{ values: hist.rd, color: '#f97316' }, { values: hist.wr, color: '#ef4444' }], { fmt: v => fmtBytes(v) + '/s' });
+    const disks = snap.disks || [];
+    const nets = snap.nets || [];
+    const diskRows = disks.map(d => `<tr><td>${esc(d.name || '—')}</td><td>${fmtBytes(d.capacity || 0)}</td><td>${fmtBytes(d.allocation || 0)}</td><td>${fmtBytes(d.readBytes || 0)}</td><td>${fmtBytes(d.writeBytes || 0)}</td></tr>`).join('') || '<tr><td class="muted" colspan="5">无磁盘数据</td></tr>';
+    const netRows = nets.map(n => `<tr><td>${esc(n.name || '—')}</td><td>${fmtBytes(n.rxBytes || 0)} / ${n.rxPkts || 0}</td><td>${fmtBytes(n.txBytes || 0)} / ${n.txPkts || 0}</td></tr>`).join('') || '<tr><td class="muted" colspan="3">无网卡数据</td></tr>';
+    const cpuSec = ((snap.cpuTime || 0) / 1e9).toFixed(1);
+    document.getElementById('vm-mon-details').innerHTML = `
+      <div class="card">
+        <h2>虚拟机信息</h2>
+        <table class="vm-detail-table">
+          <tr><th>状态</th><td>${esc(state)}</td></tr>
+          <tr><th>vCPU</th><td>${esc(String(snap.vcpus || 1))}</td></tr>
+          <tr><th>内存</th><td>${fmtBytes(curMem)} / ${fmtBytes(maxMem)}${snap.memoryAvailable ? '（可用 ' + fmtBytes(snap.memoryAvailable) + '）' : ''}</td></tr>
+          <tr><th>累计 CPU 时间</th><td>${cpuSec} 秒</td></tr>
+          <tr><th>磁盘数量</th><td>${disks.length}</td></tr>
+          <tr><th>网卡数量</th><td>${nets.length}</td></tr>
+        </table>
+      </div>
+      <div class="card">
+        <h2>磁盘 / 网络累计</h2>
+        <div class="table-wrap"><table><thead><tr><th>磁盘</th><th>容量</th><th>分配</th><th>读取总量</th><th>写入总量</th></tr></thead><tbody>${diskRows}</tbody></table></div>
+        <div class="table-wrap" style="margin-top:10px"><table><thead><tr><th>网卡</th><th>接收 / 包</th><th>发送 / 包</th></tr></thead><tbody>${netRows}</tbody></table></div>
+      </div>`;
+  };
+  const tick = async () => {
+    if (paused) return;
+    try {
+      const snap = await api('/kvm/monitor?name=' + encodeURIComponent(name));
+      if (!document.getElementById('vm-monitor-modal')) return;
+      const now = performance.now() / 1000;
+      const rx = sum(snap.nets, 'rxBytes');
+      const tx = sum(snap.nets, 'txBytes');
+      const rd = sum(snap.disks, 'readBytes');
+      const wr = sum(snap.disks, 'writeBytes');
+      let cpuPct = hist.cpu.length ? hist.cpu[hist.cpu.length - 1] : 0;
+      let rxRate = 0, txRate = 0, rdRate = 0, wrRate = 0;
+      if (last) {
+        const dt = Math.max(0.1, now - last.t);
+        const dCpu = Math.max(0, (snap.cpuTime || 0) - last.cpuTime);
+        cpuPct = Math.min(100, Math.max(0, dCpu / (dt * 1e9) * 100 / Math.max(1, snap.vcpus || 1)));
+        rxRate = Math.max(0, rx - last.rx) / dt;
+        txRate = Math.max(0, tx - last.tx) / dt;
+        rdRate = Math.max(0, rd - last.rd) / dt;
+        wrRate = Math.max(0, wr - last.wr) / dt;
+      }
+      last = { t: now, cpuTime: snap.cpuTime || 0, rx, tx, rd, wr };
+      const memPct = snap.memoryMaximum > 0 ? Math.min(100, (snap.memoryCurrent || 0) / snap.memoryMaximum * 100) : 0;
+      push(hist.cpu, cpuPct); push(hist.mem, memPct);
+      push(hist.rx, rxRate); push(hist.tx, txRate);
+      push(hist.rd, rdRate); push(hist.wr, wrRate);
+      updateView(snap, cpuPct, memPct, rxRate, txRate, rdRate, wrRate);
+    } catch (e) {
+      const sub = document.getElementById('vm-mon-sub');
+      if (sub) sub.textContent = '获取监控数据失败：' + e.message;
+    }
+  };
+  tick();
+  quickTimer = setTimeout(tick, 700);
+  timer = setInterval(tick, 2000);
+}
+
 views.kvm = async () => {
   let snapVM = '';
   let isos = [];
@@ -1489,6 +1696,7 @@ views.kvm = async () => {
           <button class="sec" data-kvm-act="suspend" data-name="${esc(v.name)}">暂停</button>
           <button class="sec" data-kvm-act="resume" data-name="${esc(v.name)}">恢复</button>
           <button class="sec" data-kvm-act="${v.autostart ? 'autostart-disable' : 'autostart-enable'}" data-name="${esc(v.name)}">${v.autostart ? '取消自启' : '开机自启'}</button>
+          <button class="sec" data-kvm-monitor="${esc(v.name)}">监控</button>
           <button class="sec" data-kvm-snap="${esc(v.name)}">快照</button>
           <button class="sec" data-kvm-config="${esc(v.name)}">配置</button>
           <button class="sec danger" data-kvm-act="delete" data-name="${esc(v.name)}">删除定义</button>
@@ -1551,6 +1759,7 @@ views.kvm = async () => {
     $$('[data-kvm-config]').forEach(b => b.onclick = async () => {
       try { const r = await api('/kvm/config?name=' + encodeURIComponent(b.dataset.kvmConfig)); await uiInfo('虚拟机配置 · ' + r.name, r.xml || '(空)'); } catch (e) { toast(e.message, true); }
     });
+    $$('[data-kvm-monitor]').forEach(b => b.onclick = () => openVmMonitor(b.dataset.kvmMonitor));
     $$('[data-kvm-act]').forEach(b => b.onclick = async () => {
       const action = b.dataset.kvmAct, name = b.dataset.name;
       if (['shutdown', 'destroy', 'delete', 'delete-storage'].includes(action) && !(await uiConfirm(`对虚拟机 ${name} 执行 ${action}？`, 'KVM 操作', { danger: action !== 'shutdown' }))) return;
@@ -2714,6 +2923,64 @@ views.terminal = async () => {
 views.containers = async () => {
   const tabs = [['containers', '容器'], ['images', '镜像'], ['networks', '网络'], ['volumes', '卷'], ['compose', 'Compose 项目']];
   let tab = state.containersTab || 'containers';
+  let logState = { id: '', name: '', raw: '', tail: 200, search: '', timer: null };
+  const stopLogTimer = () => { if (logState.timer) { clearInterval(logState.timer); logState.timer = null; } };
+  const logRender = () => {
+    const box = $('#log-lines');
+    if (!box) return;
+    const raw = logState.raw || '';
+    const all = raw ? raw.replace(/\r\n/g, '\n').split('\n') : [];
+    const q = (logState.search || '').trim().toLowerCase();
+    const lines = q ? all.filter(l => l.toLowerCase().includes(q)) : all;
+    const meta = $('#log-meta');
+    if (meta) meta.textContent = raw ? `${lines.length}${q ? ' / ' + all.length : ''} 行 · ${new Date().toLocaleTimeString()}` : '暂无日志';
+    if (!raw) { box.innerHTML = '<div class="log-empty">暂无日志输出</div>'; return; }
+    if (!lines.length) { box.innerHTML = '<div class="log-empty">没有匹配该关键词的日志</div>'; return; }
+    box.innerHTML = lines.map((line, i) => {
+      const cls = /(^|\s)(error|err|fatal|panic|exception|fail|failed)(\s|:|$)/i.test(line) ? 'log-err' : /(^|\s)(warn|warning)(\s|:|$)/i.test(line) ? 'log-warn' : '';
+      return `<div class="log-line ${cls}"><span class="log-no">${i + 1}</span><span class="log-text">${esc(line)}</span></div>`;
+    }).join('');
+  };
+  const logFetch = async silent => {
+    if (!logState.id) return;
+    const meta = $('#log-meta');
+    if (meta && !silent) meta.textContent = '加载中…';
+    try {
+      const r = await api('/containers/logs?id=' + encodeURIComponent(logState.id) + '&tail=' + logState.tail);
+      if (!document.getElementById('container-logs')) { stopLogTimer(); return; }
+      logState.raw = r.logs || '';
+      logRender();
+    } catch (e) {
+      if (meta) meta.textContent = '加载失败：' + e.message;
+      toast(e.message, true);
+    }
+  };
+  const bindLogTools = () => {
+    const tailSel = $('#log-tail');
+    if (!tailSel) return;
+    tailSel.onchange = () => { logState.tail = +tailSel.value || 200; logFetch(); };
+    $('#log-search').oninput = () => { logState.search = $('#log-search').value; logRender(); };
+    $('#log-refresh').onclick = () => logFetch();
+    $('#log-copy').onclick = () => copyToClipboard(logState.raw || '', '容器日志已复制');
+    $('#log-download').onclick = () => {
+      const blob = new Blob([logState.raw || ''], { type: 'text/plain;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = (logState.name || 'container').replace(/[^A-Za-z0-9_.-]/g, '_') + '.log';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    };
+    $('#log-close').onclick = () => { stopLogTimer(); $('#container-logs').style.display = 'none'; };
+    $('#log-auto').onchange = () => {
+      stopLogTimer();
+      if ($('#log-auto').checked) {
+        logState.timer = setInterval(() => {
+          if (!document.getElementById('container-logs')) { stopLogTimer(); return; }
+          if ($('#container-logs').style.display !== 'none') logFetch(true);
+        }, 3000);
+      }
+    };
+  };
   main().innerHTML = `
     <div class="card"><div class="toolbar" id="ct-tabs" style="margin-bottom:0"></div></div>
     <div id="ct-panel"><div class="card muted">加载中…</div></div>`;
@@ -2726,6 +2993,7 @@ views.containers = async () => {
   const load = async () => {
     const panel = $('#ct-panel');
     if (!panel) return;
+    if (tab !== 'containers') stopLogTimer();
     if (tab === 'containers') {
       const data = await api('/containers');
       const rows = (data.items || []).map(c => `
@@ -2739,23 +3007,32 @@ views.containers = async () => {
             <button class="sec" data-act="start" data-name="${esc(c.Names || c.ID)}">启动</button>
             <button class="sec" data-act="stop" data-name="${esc(c.Names || c.ID)}">停止</button>
             <button class="sec" data-act="restart" data-name="${esc(c.Names || c.ID)}">重启</button>
-            <button class="sec" data-logs="${esc(c.ID)}">日志</button>
+            <button class="sec" data-logs="${esc(c.ID)}" data-name="${esc(c.Names || c.Name || c.ID)}">日志</button>
             <button class="sec danger" data-act="remove" data-name="${esc(c.Names || c.ID)}">删除</button>
           </td>
         </tr>`).join('') || '<tr><td class="muted" colspan="6">暂无容器（Docker 未安装或没有容器）</td></tr>';
-      panel.innerHTML = `<div class="card"><h2>容器 <span class="badge">${data.total || 0}</span></h2><div class="table-wrap"><table><thead><tr><th>ID</th><th>名称</th><th>镜像</th><th>状态</th><th>端口</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div><div class="card" id="container-logs" style="display:none"><h2>容器日志</h2><pre class="out" id="logs-out"></pre></div>`;
+      stopLogTimer();
+      panel.innerHTML = `<div class="card"><h2>容器 <span class="badge">${data.total || 0}</span></h2><div class="table-wrap"><table><thead><tr><th>ID</th><th>名称</th><th>镜像</th><th>状态</th><th>端口</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div><div class="card" id="container-logs" style="display:none"><div class="log-head"><h2 style="margin:0">容器日志 <span class="badge" id="log-container-name"></span></h2><span class="muted" id="log-meta"></span></div><div class="log-toolbar"><select id="log-tail"><option value="100">最近 100 行</option><option value="200" selected>最近 200 行</option><option value="500">最近 500 行</option><option value="1000">最近 1000 行</option></select><input id="log-search" class="grow" placeholder="过滤日志关键词，如 error / timeout…"><label class="muted" style="display:flex;align-items:center;gap:4px"><input id="log-auto" type="checkbox" style="width:auto"> 自动刷新（3s）</label><button class="sec" id="log-refresh">刷新</button><button class="sec" id="log-copy">复制</button><button class="sec" id="log-download">下载</button><button class="sec" id="log-close">关闭</button></div><div class="log-viewer" id="log-lines"><div class="log-empty">点击容器行的「日志」按钮查看日志</div></div></div>`;
+      bindLogTools();
       $$('[data-act]', panel).forEach(b => b.onclick = async () => {
         const action = b.dataset.act;
         if (action === 'remove' && !(await uiConfirm('确定删除容器 ' + b.dataset.name + '？', '删除容器'))) return;
         try { await api('/containers/action', { method: 'POST', body: { id: b.dataset.name, action } }); toast('操作成功'); load(); } catch (e) { toast(e.message, true); }
       });
       $$('[data-logs]', panel).forEach(b => b.onclick = async () => {
-        try {
-          const r = await api('/containers/logs?id=' + encodeURIComponent(b.dataset.logs) + '&tail=200');
-          $('#container-logs').style.display = 'block';
-          $('#logs-out').textContent = r.logs || '(空)';
-          $('#container-logs').scrollIntoView({ behavior: 'smooth' });
-        } catch (e) { toast(e.message, true); }
+        logState.id = b.dataset.logs;
+        logState.name = b.dataset.name || b.dataset.logs;
+        logState.raw = '';
+        logState.search = '';
+        const s = $('#log-search');
+        if (s) s.value = '';
+        const sel = $('#log-tail');
+        logState.tail = sel ? (+sel.value || 200) : 200;
+        $('#container-logs').style.display = 'block';
+        $('#log-container-name').textContent = logState.name;
+        bindLogTools();
+        await logFetch();
+        $('#container-logs').scrollIntoView({ behavior: 'smooth' });
       });
       return;
     }
