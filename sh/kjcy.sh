@@ -8,6 +8,7 @@
 #   3) 更新系统软件包（常规软件包升级）
 #   4) 安装 CPanel 面板
 #   5) 安装组网工具服务端（Meshlink 组网工具）
+#   6) 安装 c 快捷命令（终端输入 c 调出本脚本）
 # 用法：
 #   bash kjcy.sh                # 交互菜单
 #   bash kjcy.sh info           # 查看系统信息
@@ -15,11 +16,12 @@
 #   bash kjcy.sh update-pkgs    # 更新系统软件包
 #   bash kjcy.sh install-cpanel # 安装 CPanel 面板
 #   bash kjcy.sh install-meshlink-server # 安装组网工具服务端（Meshlink）
+#   bash kjcy.sh install-c  # 安装终端快捷命令 c（之后输入 c 即可调出菜单）
 #   bash kjcy.sh version        # 查看版本
 # ============================================================
 set -uo pipefail
 
-KJCY_VERSION="0.0.1"
+KJCY_VERSION="0.0.2"
 CPANEL_REPO="${KJCY_CPANEL_REPO:-https://gitee.com/Sddccce/cpanel.git}"
 CPANEL_DIR="${KJCY_CPANEL_DIR:-/opt/cpanel}"
 MESHLINK_REPO="${KJCY_MESHLINK_REPO:-https://gitee.com/Sddccce/meshlink.git}"
@@ -255,6 +257,39 @@ EOF
   fi
 }
 
+
+# ---------- 6) 安装 c 快捷命令 ----------
+cmd_install_c() {
+  need_root
+  title "安装 c 快捷命令"
+  local self_dir="/usr/local/share/kjcy"
+  local self_path="$self_dir/kjcy.sh"
+  local bin_dir="/usr/local/bin"
+  mkdir -p "$self_dir" "$bin_dir"
+  cp -f "$0" "$self_path" 2>/dev/null || cp -f /root/kjcy.sh "$self_path"
+  chmod 755 "$self_path"
+  cat > "$bin_dir/c" <<'EOF'
+#!/usr/bin/env bash
+exec bash /usr/local/share/kjcy/kjcy.sh "$@"
+EOF
+  chmod 755 "$bin_dir/c"
+  c_green "已安装快捷命令：c"
+  echo "现在在任意终端输入 c 即可调出 kjcy.sh 菜单；也支持 c info / c update-pkgs 等子命令。"
+}
+
+auto_install_c() {
+  if [ "${KJCY_SKIP_C_INSTALL:-0}" = "1" ]; then return 0; fi
+  if [ "$(id -u)" != "0" ]; then return 0; fi
+  if [ -x /usr/local/bin/c ] && [ -f /usr/local/share/kjcy/kjcy.sh ]; then return 0; fi
+  mkdir -p /usr/local/share/kjcy /usr/local/bin 2>/dev/null || return 0
+  cp -f "$0" /usr/local/share/kjcy/kjcy.sh 2>/dev/null && chmod 755 /usr/local/share/kjcy/kjcy.sh || return 0
+  cat > /usr/local/bin/c <<'EOF'
+#!/usr/bin/env bash
+exec bash /usr/local/share/kjcy/kjcy.sh "$@"
+EOF
+  chmod 755 /usr/local/bin/c 2>/dev/null || true
+}
+
 usage() {
   cat <<EOF
 kjcy.sh v$KJCY_VERSION
@@ -265,6 +300,7 @@ kjcy.sh v$KJCY_VERSION
   update-pkgs     更新系统软件包
   install-cpanel  安装 CPanel 面板
   install-meshlink-server  安装组网工具服务端（Meshlink 组网工具）
+  install-c       安装 c 快捷命令（输入 c 调出脚本）
   menu            交互菜单（默认）
   version         查看脚本版本
 EOF
@@ -282,6 +318,7 @@ menu() {
   3) 更新系统软件包
   4) 安装 CPanel 面板
   5) 安装组网工具服务端（Meshlink 组网工具）
+  6) 安装 c 快捷命令
   0) 退出
 EOF
     read -r -p "请选择功能: " choice
@@ -291,6 +328,7 @@ EOF
       3) cmd_update_pkgs ;;
       4) cmd_install_cpanel ;;
       5) cmd_install_meshlink_server ;;
+      6) cmd_install_c ;;
       0|q|Q) echo "退出"; break ;;
       *) c_red "无效选项：$choice" ;;
     esac
@@ -299,12 +337,15 @@ EOF
   done
 }
 
+auto_install_c
+
 case "${1:-menu}" in
   info) cmd_info ;;
   update-system) cmd_update_system ;;
   update-pkgs) cmd_update_pkgs ;;
   install-cpanel) cmd_install_cpanel ;;
   install-meshlink-server) cmd_install_meshlink_server ;;
+  install-c) cmd_install_c ;;
   menu) menu ;;
   version|-v|--version) echo "kjcy.sh v$KJCY_VERSION" ;;
   help|-h|--help) usage ;;
