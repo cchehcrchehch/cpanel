@@ -6,14 +6,16 @@
 #   1) 查看系统信息
 #   2) 更新系统（发行版全量升级）
 #   3) 更新系统软件包（常规软件包升级）
-#   4) 安装 CPanel 面板
-#   5) 安装组网工具服务端（Meshlink 组网工具）
-#   6) 安装 c 快捷命令（终端输入 c 调出本脚本）
+#   4) 安装 Docker（自动配置国内 Docker 镜像源）
+#   5) 安装 CPanel 面板
+#   6) 安装组网工具服务端（Meshlink 组网工具）
+#   7) 安装 c 快捷命令（终端输入 c 调出本脚本）
 # 用法：
 #   bash kjcy.sh                # 交互菜单
 #   bash kjcy.sh info           # 查看系统信息
 #   bash kjcy.sh update-system  # 更新系统
 #   bash kjcy.sh update-pkgs    # 更新系统软件包
+#   bash kjcy.sh install-docker  # 安装 Docker 并配置国内镜像源
 #   bash kjcy.sh install-cpanel # 安装 CPanel 面板
 #   bash kjcy.sh install-meshlink-server # 安装组网工具服务端（Meshlink）
 #   bash kjcy.sh install-c  # 安装终端快捷命令 c（之后输入 c 即可调出菜单）
@@ -21,7 +23,7 @@
 # ============================================================
 set -uo pipefail
 
-KJCY_VERSION="0.0.2"
+KJCY_VERSION="0.0.3"
 CPANEL_REPO="${KJCY_CPANEL_REPO:-https://gitee.com/Sddccce/cpanel.git}"
 CPANEL_DIR="${KJCY_CPANEL_DIR:-/opt/cpanel}"
 MESHLINK_REPO="${KJCY_MESHLINK_REPO:-https://gitee.com/Sddccce/meshlink.git}"
@@ -131,7 +133,56 @@ cmd_update_pkgs() {
   c_green "软件包更新完成"
 }
 
-# ---------- 4) 安装 CPanel 面板 ----------
+
+# ---------- 4) 安装 Docker（国内镜像源） ----------
+cmd_install_docker() {
+  need_root
+  title "安装 Docker（自动配置国内镜像源）"
+  local pm; pm=$(pkg_manager)
+  if ! command -v docker >/dev/null 2>&1; then
+    confirm "未检测到 Docker，是否现在安装？" || return 0
+    case "$pm" in
+      apt-get)
+        apt-get update -y || return 1
+        DEBIAN_FRONTEND=noninteractive apt-get install -y ca-certificates curl gnupg docker.io docker-compose-v2 >/dev/null 2>&1 || \
+        DEBIAN_FRONTEND=noninteractive apt-get install -y docker.io || return 1
+        ;;
+      dnf) dnf install -y docker docker-compose-plugin || dnf install -y docker || return 1 ;;
+      yum) yum install -y docker docker-compose-plugin || yum install -y docker || return 1 ;;
+      apk) apk add docker docker-cli-compose || apk add docker || return 1 ;;
+      *) c_red "未识别的包管理器，请手动安装 Docker"; return 1 ;;
+    esac
+  else
+    c_yellow "检测到 Docker 已安装：$(docker --version 2>/dev/null)"
+  fi
+  systemctl enable --now docker >/dev/null 2>&1 || true
+
+  mkdir -p /etc/docker
+  [ -f /etc/docker/daemon.json ] && cp -a /etc/docker/daemon.json "/etc/docker/daemon.json.bak.$(date +%Y%m%d%H%M%S)"
+  cat > /etc/docker/daemon.json <<'EOF'
+{
+  "registry-mirrors": [
+    "https://docker.1ms.run",
+    "https://docker.m.daocloud.io",
+    "https://docker.1panel.live",
+    "https://dockerproxy.net",
+    "https://docker.xuanyuan.me"
+  ],
+  "log-driver": "json-file",
+  "log-opts": {"max-size": "10m", "max-file": "3"},
+  "live-restore": true,
+  "userland-proxy": false
+}
+EOF
+  systemctl daemon-reload
+  systemctl restart docker || { c_red "Docker 重启失败，请检查 /etc/docker/daemon.json"; return 1; }
+  sleep 1
+  c_green "Docker 已安装并配置国内镜像源："
+  docker info --format '{{range .RegistryConfig.Mirrors}}  - {{.}}{{"\n"}}{{end}}' 2>/dev/null || true
+  echo "常用命令：docker ps / docker pull <镜像> / docker compose up -d"
+}
+
+# ---------- 5) 安装 CPanel 面板 ----------
 cmd_install_cpanel() {
   need_root
   title "安装 CPanel 面板"
@@ -171,7 +222,7 @@ cmd_install_cpanel() {
 }
 
 
-# ---------- 5) 安装组网工具服务端（Meshlink） ----------
+# ---------- 6) 安装组网工具服务端（Meshlink） ----------
 cmd_install_meshlink_server() {
   need_root
   title "安装组网工具服务端（Meshlink 组网工具 Server）"
@@ -258,7 +309,7 @@ EOF
 }
 
 
-# ---------- 6) 安装 c 快捷命令 ----------
+# ---------- 7) 安装 c 快捷命令 ----------
 cmd_install_c() {
   need_root
   title "安装 c 快捷命令"
@@ -298,6 +349,7 @@ kjcy.sh v$KJCY_VERSION
   info            查看系统信息
   update-system   更新系统（发行版全量升级）
   update-pkgs     更新系统软件包
+  install-docker  安装 Docker（自动配置国内镜像源）
   install-cpanel  安装 CPanel 面板
   install-meshlink-server  安装组网工具服务端（Meshlink 组网工具）
   install-c       安装 c 快捷命令（输入 c 调出脚本）
@@ -316,9 +368,10 @@ menu() {
   1) 查看系统信息
   2) 更新系统
   3) 更新系统软件包
-  4) 安装 CPanel 面板
-  5) 安装组网工具服务端（Meshlink 组网工具）
-  6) 安装 c 快捷命令
+  4) 安装 Docker（国内镜像源）
+  5) 安装 CPanel 面板
+  6) 安装组网工具服务端（Meshlink 组网工具）
+  7) 安装 c 快捷命令
   0) 退出
 EOF
     read -r -p "请选择功能: " choice
@@ -326,9 +379,10 @@ EOF
       1) cmd_info ;;
       2) cmd_update_system ;;
       3) cmd_update_pkgs ;;
-      4) cmd_install_cpanel ;;
-      5) cmd_install_meshlink_server ;;
-      6) cmd_install_c ;;
+      4) cmd_install_docker ;;
+      5) cmd_install_cpanel ;;
+      6) cmd_install_meshlink_server ;;
+      7) cmd_install_c ;;
       0|q|Q) echo "退出"; break ;;
       *) c_red "无效选项：$choice" ;;
     esac
@@ -343,6 +397,7 @@ case "${1:-menu}" in
   info) cmd_info ;;
   update-system) cmd_update_system ;;
   update-pkgs) cmd_update_pkgs ;;
+  install-docker) cmd_install_docker ;;
   install-cpanel) cmd_install_cpanel ;;
   install-meshlink-server) cmd_install_meshlink_server ;;
   install-c) cmd_install_c ;;
