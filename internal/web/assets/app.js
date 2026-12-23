@@ -2872,25 +2872,65 @@ function joinPath(dir, name) {
 
 views.terminal = async () => {
   main().innerHTML = `
-    <div class="card">
-      <h2>终端 <span class="muted" style="font-weight:400">点击下方区域后直接输入 · 支持多标签会话</span></h2>
+    <div class="card term-card">
+      <div class="term-head">
+        <h2>终端 <span class="muted" style="font-weight:400">多标签会话 · 支持快捷命令 / 复制粘贴 / 字号 / 全屏</span></h2>
+        <div class="term-head-actions">
+          <button class="sec" id="term-font-dec" title="减小字号">A-</button>
+          <button class="sec" id="term-font-inc" title="增大字号">A+</button>
+          <button class="sec" id="term-copy" title="复制当前终端内容">复制</button>
+          <button class="sec" id="term-paste" title="粘贴到终端">粘贴</button>
+          <button class="sec" id="term-full" title="全屏切换">全屏</button>
+        </div>
+      </div>
       <div id="term-tabs" class="term-tabs"></div>
-      <div id="term" class="term" tabindex="0"></div>
-      <div class="toolbar" style="margin-top:10px">
+      <div class="term-wrap" id="term-wrap">
+        <div id="term" class="term" tabindex="0"></div>
+        <div class="term-mobile-keys">
+          <button class="sec" data-term-key="esc">Esc</button>
+          <button class="sec" data-term-key="tab">Tab</button>
+          <button class="sec" data-term-key="ctrlc">Ctrl+C</button>
+          <button class="sec" data-term-key="ctrld">Ctrl+D</button>
+          <button class="sec" data-term-key="up">↑</button>
+          <button class="sec" data-term-key="down">↓</button>
+          <button class="sec" data-term-key="left">←</button>
+          <button class="sec" data-term-key="right">→</button>
+        </div>
+      </div>
+      <div class="toolbar term-toolbar">
         <button id="term-new">新建标签</button>
         <button class="sec" id="term-clear">清屏</button>
         <button class="sec" id="term-reconnect">重新连接</button>
-        <span class="muted" id="term-status">正在连接…</span>
+        <select id="term-quick-cmd" class="term-quick-cmd" title="快捷命令">
+          <option value="">快捷命令…</option>
+          <option value="htop">系统监视 htop</option>
+          <option value="df -h">磁盘占用 df -h</option>
+          <option value="free -h">内存情况 free -h</option>
+          <option value="ip a">查看 IP ip a</option>
+          <option value="docker ps">Docker 容器 docker ps</option>
+          <option value="systemctl --failed">失败服务检查</option>
+          <option value="journalctl -n 50 --no-pager">最近系统日志</option>
+        </select>
+        <span class="term-status-badge" id="term-status">正在连接…</span>
+        <span class="spacer"></span>
+        <span class="muted" id="term-tip">Ctrl+C 中断 · Tab 补全 · ↑/↓ 历史 · 右键粘贴</span>
       </div>
     </div>`;
   const term = $('#term');
   const tabs = [];
   let seq = 0;
   let activeTab = null;
+  let termFontSize = +(localStorage.getItem('cpanel_term_font') || 14);
   const decoder = new TextDecoder();
   const alive = () => document.body.contains(term);
   const clean = text => text.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\x1b\][^\x07]*\x07/g, '');
-  const setStatus = t => { if (alive() && $('#term-status')) $('#term-status').textContent = t; };
+  const setStatus = t => {
+    const el = $('#term-status');
+    if (!alive() || !el) return;
+    el.textContent = t;
+    el.className = 'term-status-badge ' + (t.includes('已连接') ? 'ok' : (t.includes('关闭') || t.includes('出错') ? 'bad' : 'pending'));
+  };
+  const applyFont = () => { if (alive()) term.style.fontSize = termFontSize + 'px'; localStorage.setItem('cpanel_term_font', String(termFontSize)); };
   const syncWs = () => {
     if (activeTab && activeTab.ws) state.ws = activeTab.ws;
     state.wsList = tabs.map(t => t.ws).filter(Boolean);
@@ -2898,7 +2938,7 @@ views.terminal = async () => {
   const renderTabs = () => {
     const box = $('#term-tabs');
     if (!box) return;
-    box.innerHTML = tabs.map(t => `<div class="term-tab ${t === activeTab ? 'on' : ''}" data-term-tab="${t.id}"><span>${esc(t.title)}</span><span class="term-tab-close" data-term-close="${t.id}">×</span></div>`).join('');
+    box.innerHTML = tabs.map(t => `<div class="term-tab ${t === activeTab ? 'on' : ''}" data-term-tab="${t.id}"><span class="term-tab-dot ${t.status === '已连接' ? 'on' : ''}"></span><span>${esc(t.title)}</span><span class="term-tab-close" data-term-close="${t.id}">×</span></div>`).join('');
     $$('[data-term-tab]', box).forEach(el => el.onclick = ev => {
       if (ev.target.dataset.termClose) return;
       const t = tabs.find(x => String(x.id) === el.dataset.termTab);
@@ -2915,6 +2955,7 @@ views.terminal = async () => {
     term.textContent = activeTab ? activeTab.output : '';
     term.scrollTop = term.scrollHeight;
     setStatus(activeTab ? activeTab.status : '无会话');
+    renderTabs();
   };
   const switchTab = tab => {
     activeTab = tab;
@@ -2930,16 +2971,18 @@ views.terminal = async () => {
     tab.ws = ws;
     tab.status = '正在连接…';
     syncWs();
-    ws.onopen = () => { tab.status = '已连接'; if (tab === activeTab) { setStatus('已连接'); term.focus(); } };
-    ws.onclose = () => { tab.status = '连接已关闭'; if (tab === activeTab) setStatus('连接已关闭'); };
-    ws.onerror = () => { tab.status = '连接出错'; if (tab === activeTab) setStatus('连接出错'); };
+    renderTabs();
+    ws.onopen = () => { tab.status = '已连接'; if (tab === activeTab) { setStatus('已连接'); term.focus(); } renderTabs(); };
+    ws.onclose = () => { tab.status = '连接已关闭'; if (tab === activeTab) setStatus('连接已关闭'); renderTabs(); };
+    ws.onerror = () => { tab.status = '连接出错'; if (tab === activeTab) setStatus('连接出错'); renderTabs(); };
     ws.onmessage = ev => {
       const text = typeof ev.data === 'string' ? ev.data : decoder.decode(new Uint8Array(ev.data));
       tab.output += clean(text);
       if (tab.output.length > 240000) tab.output = tab.output.slice(-120000);
       if (tab === activeTab && alive()) {
+        const nearBottom = term.scrollHeight - term.scrollTop - term.clientHeight < 60;
         term.textContent = tab.output;
-        term.scrollTop = term.scrollHeight;
+        if (nearBottom) term.scrollTop = term.scrollHeight;
       }
     };
   };
@@ -2965,6 +3008,7 @@ views.terminal = async () => {
       renderTabs();
     }
   };
+  const sendRaw = str => { if (activeTab && activeTab.ws && activeTab.ws.readyState === 1) activeTab.ws.send(str); };
   term.onkeydown = ev => {
     if (!activeTab || !activeTab.ws || activeTab.ws.readyState !== 1) return;
     let out = '';
@@ -2976,6 +3020,7 @@ views.terminal = async () => {
     else if (ev.key === 'ArrowDown') out = '\x1b[B';
     else if (ev.key === 'ArrowRight') out = '\x1b[C';
     else if (ev.key === 'ArrowLeft') out = '\x1b[D';
+    else if (ev.ctrlKey && ev.key.toLowerCase() === 'c' && String(window.getSelection())) { return; }
     else if (ev.ctrlKey && ev.key.length === 1) out = String.fromCharCode(ev.key.toUpperCase().charCodeAt(0) - 64);
     else if (ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey) out = ev.key;
     if (out) { ev.preventDefault(); activeTab.ws.send(out); }
@@ -2983,8 +3028,17 @@ views.terminal = async () => {
   term.onpaste = ev => {
     ev.preventDefault();
     const text = (ev.clipboardData || window.clipboardData).getData('text');
-    if (text && activeTab && activeTab.ws && activeTab.ws.readyState === 1) activeTab.ws.send(text);
+    if (text) sendRaw(text);
   };
+  term.oncontextmenu = ev => {
+    ev.preventDefault();
+    navigator.clipboard && navigator.clipboard.readText && navigator.clipboard.readText().then(t => t && sendRaw(t)).catch(() => { });
+  };
+  $$('[data-term-key]').forEach(btn => btn.onclick = () => {
+    const map = { esc: '\x1b', tab: '\t', ctrlc: '\x03', ctrld: '\x04', up: '\x1b[A', down: '\x1b[B', left: '\x1b[D', right: '\x1b[C' };
+    sendRaw(map[btn.dataset.termKey] || '');
+    if (alive()) term.focus();
+  });
   $('#term-new').onclick = () => newTab();
   $('#term-clear').onclick = () => { if (activeTab) { activeTab.output = ''; renderTerm(); } if (alive()) term.focus(); };
   $('#term-reconnect').onclick = () => {
@@ -2994,6 +3048,31 @@ views.terminal = async () => {
     connectTab(activeTab);
     renderTerm();
   };
+  $('#term-font-dec').onclick = () => { termFontSize = Math.max(11, termFontSize - 1); applyFont(); term.focus(); };
+  $('#term-font-inc').onclick = () => { termFontSize = Math.min(22, termFontSize + 1); applyFont(); term.focus(); };
+  $('#term-copy').onclick = async () => {
+    const txt = (activeTab && activeTab.output) || '';
+    try { await navigator.clipboard.writeText(txt); toast('已复制终端输出'); } catch (e) { toast('复制失败', true); }
+  };
+  $('#term-paste').onclick = async () => {
+    try { const t = await navigator.clipboard.readText(); if (t) { sendRaw(t); toast('已粘贴'); } } catch (e) { toast('请允许剪贴板权限，或直接在终端右键粘贴', true); }
+    if (alive()) term.focus();
+  };
+  $('#term-full').onclick = () => {
+    const card = document.querySelector('.term-card');
+    if (!card) return;
+    if (!document.fullscreenElement) { card.requestFullscreen && card.requestFullscreen(); }
+    else { document.exitFullscreen && document.exitFullscreen(); }
+  };
+  const quickSel = $('#term-quick-cmd');
+  if (quickSel) quickSel.onchange = () => {
+    const cmd = quickSel.value;
+    if (!cmd) return;
+    sendRaw(cmd + '\r');
+    quickSel.value = '';
+    if (alive()) term.focus();
+  };
+  applyFont();
   newTab();
 };
 
