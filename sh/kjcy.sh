@@ -177,7 +177,7 @@ EOF
   systemctl daemon-reload
   systemctl restart docker || { c_red "Docker 重启失败，请检查 /etc/docker/daemon.json"; return 1; }
   sleep 1
-  c_green "Docker 已安装并配置国内镜像源："
+  c_green "Docker 已安装："
   docker info --format '{{range .RegistryConfig.Mirrors}}  - {{.}}{{"\n"}}{{end}}' 2>/dev/null || true
   echo "常用命令：docker ps / docker pull <镜像> / docker compose up -d"
 }
