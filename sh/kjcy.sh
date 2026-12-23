@@ -23,7 +23,7 @@
 # ============================================================
 set -uo pipefail
 
-KJCY_VERSION="0.0.3"
+KJCY_VERSION="0.0.4"
 CPANEL_REPO="${KJCY_CPANEL_REPO:-https://gitee.com/Sddccce/cpanel.git}"
 CPANEL_DIR="${KJCY_CPANEL_DIR:-/opt/cpanel}"
 MESHLINK_REPO="${KJCY_MESHLINK_REPO:-https://gitee.com/Sddccce/meshlink.git}"
@@ -206,15 +206,52 @@ cmd_install_cpanel() {
     fi
   fi
 
-  if [ -f "$CPANEL_DIR/install.sh" ]; then
+  if [ -f "$CPANEL_DIR/go.mod" ] && [ -f "$CPANEL_DIR/cmd/cpanel/main.go" ]; then
+    if ! command -v go >/dev/null 2>&1; then
+      c_red "未检测到 Go，无法编译 CPanel（请安装 Go 1.22+ 或使用仓库自带的 sh/cyjh.sh）"
+      return 1
+    fi
+    c_yellow "检测到 Go 项目，开始编译 CPanel..."
+    (cd "$CPANEL_DIR" && GOPROXY=off go build -o /usr/local/bin/cpanel ./cmd/cpanel) || {
+      (cd "$CPANEL_DIR" && go build -o /usr/local/bin/cpanel ./cmd/cpanel) || { c_red "CPanel 编译失败"; return 1; }
+    }
+    chmod 755 /usr/local/bin/cpanel || return 1
+    mkdir -p /var/lib/cpanel
+    cat > /etc/systemd/system/cpanel.service <<'EOF'
+[Unit]
+Description=CPanel server management panel
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/cpanel serve --addr 0.0.0.0:8099 --data /var/lib/cpanel
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    systemctl daemon-reload
+    systemctl enable --now cpanel >/dev/null 2>&1 || systemctl restart cpanel || true
+    sleep 1
+    c_green "CPanel 已安装并启动"
+    echo "访问地址：http://<服务器IP>:8099/"
+    echo "初始用户名：admin"
+    if [ -f /var/lib/cpanel/initial-password.txt ]; then
+      echo "初始密码：$(cat /var/lib/cpanel/initial-password.txt 2>/dev/null | awk '{print $NF}')"
+    else
+      echo "初始密码：password（若已修改请用新密码）"
+    fi
+  elif [ -f "$CPANEL_DIR/install.sh" ]; then
     bash "$CPANEL_DIR/install.sh" || { c_red "CPanel install.sh 执行失败"; return 1; }
     c_green "CPanel 安装流程已执行完成"
   elif [ -f "$CPANEL_DIR/deploy/install.sh" ]; then
     bash "$CPANEL_DIR/deploy/install.sh" || { c_red "CPanel deploy/install.sh 执行失败"; return 1; }
     c_green "CPanel 安装流程已执行完成"
   else
-    c_yellow "仓库已克隆到 $CPANEL_DIR，但未找到 install.sh / deploy/install.sh"
-    echo "请查看 $CPANEL_DIR/README.md 按项目说明启动，或后续版本补充一键安装逻辑。"
+    c_yellow "仓库已克隆到 $CPANEL_DIR，但未找到可用的安装/编译入口"
+    echo "请查看 $CPANEL_DIR/README.md 按项目说明启动。"
     return 0
   fi
 }
