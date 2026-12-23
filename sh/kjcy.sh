@@ -134,52 +134,50 @@ cmd_update_pkgs() {
 }
 
 
-# ---------- 4) 安装 Docker ----------
+# ---------- 4) 安装 Docker（调用 LinuxMirrors 脚本，支持选择阿里云/腾讯云等镜像源） ----------
 cmd_install_docker() {
   need_root
-  title "安装 Docker"
-  local pm; pm=$(pkg_manager)
-  if ! command -v docker >/dev/null 2>&1; then
-    confirm "未检测到 Docker，是否现在安装？" || return 0
-    case "$pm" in
-      apt-get)
-        apt-get update -y || return 1
-        DEBIAN_FRONTEND=noninteractive apt-get install -y ca-certificates curl gnupg docker.io docker-compose-v2 >/dev/null 2>&1 || \
-        DEBIAN_FRONTEND=noninteractive apt-get install -y docker.io || return 1
-        ;;
-      dnf) dnf install -y docker docker-compose-plugin || dnf install -y docker || return 1 ;;
-      yum) yum install -y docker docker-compose-plugin || yum install -y docker || return 1 ;;
-      apk) apk add docker docker-cli-compose || apk add docker || return 1 ;;
-      *) c_red "未识别的包管理器，请手动安装 Docker"; return 1 ;;
-    esac
-  else
-    c_yellow "检测到 Docker 已安装：$(docker --version 2>/dev/null)"
-  fi
-  systemctl enable --now docker >/dev/null 2>&1 || true
+  title "安装 Docker（LinuxMirrors 安装脚本）"
+  local mirror_url="${KJCY_DOCKER_SCRIPT_URL:-https://linuxmirrors.cn/docker.sh}"
+  local tmp_script
+  tmp_script="$(mktemp /tmp/kjcy-docker-install.XXXXXX)" || return 1
 
-  mkdir -p /etc/docker
-  [ -f /etc/docker/daemon.json ] && cp -a /etc/docker/daemon.json "/etc/docker/daemon.json.bak.$(date +%Y%m%d%H%M%S)"
-  cat > /etc/docker/daemon.json <<'EOF'
-{
-  "registry-mirrors": [
-    "https://docker.1ms.run",
-    "https://docker.m.daocloud.io",
-    "https://docker.1panel.live",
-    "https://dockerproxy.net",
-    "https://docker.xuanyuan.me"
-  ],
-  "log-driver": "json-file",
-  "log-opts": {"max-size": "10m", "max-file": "3"},
-  "live-restore": true,
-  "userland-proxy": false
-}
-EOF
-  systemctl daemon-reload
-  systemctl restart docker || { c_red "Docker 重启失败，请检查 /etc/docker/daemon.json"; return 1; }
-  sleep 1
-  c_green "Docker 已安装："
-  docker info --format '{{range .RegistryConfig.Mirrors}}  - {{.}}{{"\n"}}{{end}}' 2>/dev/null || true
-  echo "常用命令：docker ps / docker pull <镜像> / docker compose up -d"
+  echo "将使用国内成熟的 LinuxMirrors 安装脚本："
+  echo "  项目地址：https://github.com/SuperManito/LinuxMirrors"
+  echo "  脚本地址：$mirror_url"
+  echo "  支持在安装时选择 阿里云 / 腾讯云 / 华为云 / 清华 / 中科大 等镜像源"
+  if ! confirm "是否继续下载并运行该安装脚本？"; then
+    rm -f "$tmp_script"
+    return 0
+  fi
+
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL --connect-timeout 10 --max-time 60 "$mirror_url" -o "$tmp_script" || {
+      rm -f "$tmp_script"; c_red "下载 LinuxMirrors docker.sh 失败，请检查网络"; return 1; }
+  elif command -v wget >/dev/null 2>&1; then
+    wget -qO "$tmp_script" --timeout=60 "$mirror_url" || {
+      rm -f "$tmp_script"; c_red "下载 LinuxMirrors docker.sh 失败，请检查网络"; return 1; }
+  else
+    c_red "缺少 curl/wget，无法下载安装脚本"; rm -f "$tmp_script"; return 1
+  fi
+
+  [ -s "$tmp_script" ] || { c_red "下载的脚本为空"; rm -f "$tmp_script"; return 1; }
+  c_green "已下载安装脚本，开始执行（按提示选择镜像源，例如 阿里云 / 腾讯云）："
+  # 传入额外参数示例：KJCY_DOCKER_ARGS="--source mirrors.aliyun.com" bash kjcy.sh install-docker
+  if [ -n "${KJCY_DOCKER_ARGS:-}" ]; then
+    bash "$tmp_script" $KJCY_DOCKER_ARGS
+  else
+    bash "$tmp_script"
+  fi
+  local rc=$?
+  rm -f "$tmp_script"
+
+  if [ $rc -ne 0 ]; then
+    c_red "LinuxMirrors Docker 安装脚本执行失败（退出码 $rc）"
+    return $rc
+  fi
+  command -v docker >/dev/null 2>&1 && c_green "Docker 安装完成：$(docker --version 2>/dev/null)"
+  return 0
 }
 
 # ---------- 5) 安装 CPanel 面板 ----------
