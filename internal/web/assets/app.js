@@ -2883,6 +2883,13 @@ views.terminal = async () => {
           <button class="sec" id="term-full" title="全屏切换">全屏</button>
         </div>
       </div>
+      <div class="term-layout">
+        <aside class="term-node-side">
+          <div class="term-node-title">节点</div>
+          <div id="term-nodes" class="term-nodes"><button class="term-node on" data-node-id="">本机</button></div>
+          <div class="term-node-tip">点击节点切换终端</div>
+        </aside>
+        <div class="term-main">
       <div id="term-tabs" class="term-tabs"></div>
       <div class="term-wrap" id="term-wrap">
         <div id="term" class="term" tabindex="0"></div>
@@ -2919,6 +2926,8 @@ views.terminal = async () => {
         <span class="term-status-badge" id="term-status">正在连接…</span>
         <span class="spacer"></span>
         <span class="muted" id="term-tip">Ctrl+C 中断 · Tab 补全 · ↑/↓ 历史 · 右键粘贴</span>
+      </div>
+        </div>
       </div>
     </div>`;
   const term = $('#term');
@@ -2971,7 +2980,8 @@ views.terminal = async () => {
   };
   const connectTab = tab => {
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(`${proto}//${location.host}/api/v2/terminal/ws`);
+    const wsPath = tab.nodeId ? `/api/v2/core/cluster/hosts/${encodeURIComponent(tab.nodeId)}/terminal/ws` : '/api/v2/terminal/ws';
+    const ws = new WebSocket(`${proto}//${location.host}${wsPath}`);
     ws.binaryType = 'arraybuffer';
     tab.ws = ws;
     tab.status = '正在连接…';
@@ -2993,7 +3003,7 @@ views.terminal = async () => {
   };
   const newTab = () => {
     seq++;
-    const tab = { id: seq, title: '终端 ' + seq, ws: null, output: '', status: '正在连接…' };
+    const tab = { id: seq, title: '终端 ' + seq, ws: null, output: '', status: '正在连接…', nodeId: null };
     tabs.push(tab);
     connectTab(tab);
     switchTab(tab);
@@ -3105,6 +3115,33 @@ views.terminal = async () => {
       }
     });
   }
+  // ---- 集群节点菜单（始终显示） ----
+  const nodeBox = $('#term-nodes');
+  const loadNodes = async () => {
+    if (!nodeBox) return;
+    let nodes = [];
+    try {
+      const d = await api('/core/cluster/hosts');
+      nodes = (d && (d.items || d.hosts || d.nodes || d)) || [];
+      if (!Array.isArray(nodes)) nodes = [];
+    } catch (e) { nodes = []; }
+    const cur = activeTab ? (activeTab.nodeId || '') : '';
+    nodeBox.innerHTML = `<button class="term-node ${cur === '' ? 'on' : ''}" data-node-id="">本机</button>` +
+      (nodes.length ? nodes.map(n => `<button class="term-node ${cur === String(n.id || n.nodeId || '') ? 'on' : ''}" data-node-id="${esc(String(n.id || n.nodeId || ''))}" title="${esc(n.url || n.address || '')}"><span class="term-node-dot ${['online','ok','connected'].includes(String(n.status || n.state || '').toLowerCase()) ? 'on' : ''}"></span>${esc(n.name || n.hostname || n.id || '节点')}</button>`).join('')
+        : '<div class="term-node-empty">暂无其他集群节点</div>');
+    $$('[data-node-id]', nodeBox).forEach(btn => btn.onclick = () => {
+      const nid = btn.dataset.nodeId || '';
+      if (!activeTab) return;
+      activeTab.nodeId = nid || null;
+      activeTab.title = (nid ? (btn.textContent || '节点').trim() : '终端 ' + activeTab.id);
+      try { if (activeTab.ws) activeTab.ws.close(); } catch (e) { }
+      activeTab.output = '';
+      connectTab(activeTab);
+      switchTab(activeTab);
+      loadNodes();
+    });
+  };
+  loadNodes();
   applyFont();
   newTab();
 };
