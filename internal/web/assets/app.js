@@ -922,6 +922,8 @@ views.ai = async () => {
             <button class="sec ai-quick-btn" type="button" data-prompt="检查当前监听端口与防火墙规则">监听端口</button>
             <button class="sec ai-quick-btn" type="button" data-prompt="列出计划任务及其最近运行状态">计划任务</button>
             <button class="sec ai-quick-btn" type="button" data-prompt="查看最近的备份及结果">最近备份</button>
+            <button class="sec ai-quick-btn" type="button" data-prompt="分析当前磁盘占用最高的目录并给出清理建议">磁盘清理</button>
+            <button class="sec ai-quick-btn" type="button" data-prompt="检查系统服务是否有异常退出并给出排查步骤">服务排查</button>
           </div>
           <div class="ai-composer">
             <textarea id="ai-input" rows="2" placeholder="描述你要查询或处理的问题…（Enter 发送，Shift+Enter 换行）"></textarea>
@@ -2376,7 +2378,7 @@ views.aigateway = async () => {
     main().innerHTML = `
       <div class="card">
         <h2>AI 网关 <span class="muted" style="font-weight:400;font-size:12px">OpenAI 兼容 · Chat Completions / Responses · 独立于 AI 助手</span></h2>
-        <div class="toolbar" style="margin-bottom:0"><button class="sec" id="ai-gw-refresh">刷新</button><span class="muted">模型服务与模型池请在「AI 助手」中维护；此处管理网关开关、鉴权、限流、别名与调用统计</span></div>
+        <div class="toolbar" style="margin-bottom:0"><button class="sec" id="ai-gw-refresh">刷新</button><button class="sec" id="ai-gw-copy-base">复制网关地址</button><button class="sec" id="ai-gw-copy-chat">复制请求示例</button><span class="muted">模型服务与模型池请在「AI 助手」中维护；此处管理网关开关、鉴权、限流、别名与调用统计</span></div>
       </div>
       <div class="card">
         <h2>接口与认证</h2>
@@ -2426,6 +2428,12 @@ views.aigateway = async () => {
       } catch (e) { toast(e.message, true); }
     };
     $('#ai-gw-refresh').onclick = () => { createdKey = null; load().catch(e => toast(e.message, true)); };
+    const copyText = async (txt, tip) => { try { await navigator.clipboard.writeText(txt); toast(tip || '已复制'); } catch (e) { toast('复制失败，请手动复制', true); } };
+    $('#ai-gw-copy-base') && ($('#ai-gw-copy-base').onclick = () => copyText(location.origin + (info.basePath || '/api/v2/ai/gateway/v1'), '网关地址已复制'));
+    $('#ai-gw-copy-chat') && ($('#ai-gw-copy-chat').onclick = () => copyText(
+      `curl ${location.origin}${info.chatCompletions || '/api/v2/ai/gateway/v1/chat/completions'} \\\n  -H "Content-Type: application/json" \\\n  -H "Authorization: Bearer <keyId>:<secret>" \\\n  -d '{"model":"<模型或别名>","messages":[{"role":"user","content":"你好"}]}'`,
+      '请求示例已复制'));
+
     $('#ai-key-add').onclick = async () => {
       const name = $('#ai-key-name').value.trim();
       if (!name) { toast('请输入 Key 名称', true); return; }
