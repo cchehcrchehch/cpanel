@@ -321,6 +321,7 @@ const ICONS = {
 };
 
 const MENU = [
+  { id: 'desktop', label: '桌面模式', icon: 'grid' },
   { id: 'dashboard', label: '概览', icon: 'overview' },
   { id: 'websites', label: '网站管理', icon: 'globe' },
   { id: 'databases', label: '数据库', icon: 'database' },
@@ -1480,6 +1481,84 @@ views.ai = async () => {
   };
 
   await loadAll().catch(e => toast(e.message, true));
+};
+
+
+/* --- 桌面模式 ------------------------------------------------------------ */
+views.desktop = async () => {
+  const dock = [
+    ['files', '文件管理', 'folder'], ['terminal', '终端', 'terminal'], ['containers', 'Docker', 'box'],
+    ['websites', '网站', 'globe'], ['databases', '数据库', 'database'], ['cron', '计划任务', 'clock'],
+    ['backups', '备份', 'archive'], ['system', '系统', 'server'], ['kvm', '虚拟机', 'grid'],
+    ['ai', 'AI 助手', 'spark'], ['cluster', '集群', 'cluster'], ['settings', '设置', 'sliders'],
+  ];
+  main().innerHTML = `
+    <div class="kp-desktop" id="kp-desktop">
+      <div class="kp-dock">
+        ${dock.map(([v, label, ic]) => `<button class="kp-dock-item" data-kp-go="${v}" title="${label}">${icon(ic)}<span>${label}</span></button>`).join('')}
+      </div>
+      <div class="kp-desk-title">CPanel · 桌面模式</div>
+      <div class="kp-widgets">
+        <div class="kp-widget kp-clock">
+          <div class="kp-time" id="kpd-time">--:--:--</div>
+          <div class="kp-date" id="kpd-date"></div>
+          <div class="kp-host" id="kpd-host">加载中…</div>
+        </div>
+        <div class="kp-widget">
+          <div class="kp-w-title">系统信息</div>
+          <div id="kpd-sysinfo" class="kp-lines">加载中…</div>
+        </div>
+        <div class="kp-widget">
+          <div class="kp-w-title">资源监控</div>
+          <div id="kpd-res" class="kp-res">
+            <div class="kp-bar-row"><span>CPU</span><div class="kp-bar"><i id="kpd-cpu-bar"></i></div><b id="kpd-cpu">0%</b></div>
+            <div class="kp-bar-row"><span>内存</span><div class="kp-bar"><i id="kpd-mem-bar"></i></div><b id="kpd-mem">0%</b></div>
+            <div class="kp-bar-row"><span>磁盘</span><div class="kp-bar"><i id="kpd-disk-bar"></i></div><b id="kpd-disk">0%</b></div>
+          </div>
+          <div class="kp-kv"><span>负载</span><b id="kpd-load">-</b></div>
+          <div class="kp-kv"><span>运行时间</span><b id="kpd-uptime">-</b></div>
+          <div class="kp-kv"><span>网络</span><b id="kpd-net">-</b></div>
+        </div>
+      </div>
+    </div>`;
+  const tickClock = () => {
+    const d = new Date();
+    const z = n => String(n).padStart(2, '0');
+    const timeEl = document.getElementById('kpd-time');
+    if (!timeEl) return;
+    timeEl.textContent = `${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`;
+    const weeks = ['星期日','星期一','星期二','星期三','星期四','星期五','星期六'];
+    document.getElementById('kpd-date').textContent = `${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())} ${weeks[d.getDay()]}`;
+  };
+  const refresh = async () => {
+    try {
+      const h = await api('/hosts/monitor');
+      if (!document.getElementById('kp-desktop')) return;
+      const memPct = h.memTotal ? h.memUsed / h.memTotal * 100 : 0;
+      const diskPct = h.diskTotal ? h.diskUsed / h.diskTotal * 100 : 0;
+      document.getElementById('kpd-cpu-bar').style.width = Math.min(100, h.cpuPercent).toFixed(1) + '%';
+      document.getElementById('kpd-mem-bar').style.width = Math.min(100, memPct).toFixed(1) + '%';
+      document.getElementById('kpd-disk-bar').style.width = Math.min(100, diskPct).toFixed(1) + '%';
+      document.getElementById('kpd-cpu').textContent = h.cpuPercent.toFixed(1) + '%';
+      document.getElementById('kpd-mem').textContent = memPct.toFixed(1) + '%';
+      document.getElementById('kpd-disk').textContent = diskPct.toFixed(1) + '%';
+      document.getElementById('kpd-load').textContent = `${h.load1.toFixed(2)} / ${h.load5.toFixed(2)} / ${h.load15.toFixed(2)}`;
+      document.getElementById('kpd-uptime').textContent = fmtUptime(h.uptimeSec);
+      document.getElementById('kpd-net').textContent = `↓ ${fmtBytes(h.netRxBytes)}  ↑ ${fmtBytes(h.netTxBytes)}`;
+      document.getElementById('kpd-host').textContent = `${h.hostname} · ${h.os}`;
+      document.getElementById('kpd-sysinfo').innerHTML = `
+        <div class="kp-kv"><span>主机名</span><b>${esc(h.hostname)}</b></div>
+        <div class="kp-kv"><span>系统</span><b>${esc(h.os)}</b></div>
+        <div class="kp-kv"><span>内核</span><b>${esc(h.kernel)}</b></div>
+        <div class="kp-kv"><span>架构</span><b>${esc(h.arch)} · ${h.cpuCores} 核</b></div>
+        <div class="kp-kv"><span>面板版本</span><b>${esc(h.panelVersion)}</b></div>`;
+      if ($('#kpd-date')) document.querySelector('.kp-host').textContent = `${h.hostname} · ${h.os}`;
+    } catch (e) {}
+  };
+  $$('[data-kp-go]').forEach(b => b.onclick = () => go(b.dataset.kpGo));
+  tickClock();
+  await refresh();
+  state.timer = setInterval(() => { if (!document.hidden) { tickClock(); refresh(); } }, 2000);
 };
 
 views.dashboard = async () => {
