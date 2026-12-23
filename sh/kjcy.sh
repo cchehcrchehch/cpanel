@@ -9,7 +9,6 @@
 #   4) 安装 Docker
 #   5) 安装 CPanel 面板
 #   6) 安装组网工具服务端（Meshlink 组网工具）
-#   7) 安装 c 快捷命令（终端输入 c 调出本脚本）
 # 用法：
 #   bash kjcy.sh                # 交互菜单
 #   bash kjcy.sh info           # 查看系统信息
@@ -23,7 +22,7 @@
 # ============================================================
 set -uo pipefail
 
-KJCY_VERSION="0.0.4"
+KJCY_VERSION="0.0.5"
 CPANEL_REPO="${KJCY_CPANEL_REPO:-https://gitee.com/Sddccce/cpanel.git}"
 CPANEL_DIR="${KJCY_CPANEL_DIR:-/opt/cpanel}"
 MESHLINK_REPO="${KJCY_MESHLINK_REPO:-https://gitee.com/Sddccce/meshlink.git}"
@@ -387,7 +386,6 @@ kjcy.sh v$KJCY_VERSION
   install-docker  安装 Docker
   install-cpanel  安装 CPanel 面板
   install-meshlink-server  安装组网工具服务端（Meshlink 组网工具）
-  install-c       安装 c 快捷命令（输入 c 调出脚本）
   menu            交互菜单（默认）
   version         查看脚本版本
 EOF
@@ -406,7 +404,6 @@ menu() {
   4) 安装 Docker
   5) 安装 CPanel 面板
   6) 安装组网工具服务端（Meshlink 组网工具）
-  7) 安装 c 快捷命令
   0) 退出
 EOF
     read -r -p "请选择功能: " choice
@@ -417,7 +414,6 @@ EOF
       4) cmd_install_docker ;;
       5) cmd_install_cpanel ;;
       6) cmd_install_meshlink_server ;;
-      7) cmd_install_c ;;
       0|q|Q) echo "退出"; break ;;
       *) c_red "无效选项：$choice" ;;
     esac
@@ -435,7 +431,6 @@ case "${1:-menu}" in
   install-docker) cmd_install_docker ;;
   install-cpanel) cmd_install_cpanel ;;
   install-meshlink-server) cmd_install_meshlink_server ;;
-  install-c) cmd_install_c ;;
   menu) menu ;;
   version|-v|--version) echo "kjcy.sh v$KJCY_VERSION" ;;
   help|-h|--help) usage ;;
