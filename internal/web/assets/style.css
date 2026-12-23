@@ -791,9 +791,10 @@ code{font-family:var(--mono);font-size:12px;background:var(--sunken);padding:1px
 .term-node-tip { color: #64748b; font-size: 11px; padding: 4px 2px 0; border-top: 1px solid #1e293b; }
 .term-main { flex: 1; min-width: 0; }
 @media (max-width: 768px) {
-  .term-layout { flex-direction: column; }
-  .term-node-side { width: 100%; flex: none; }
-  .term-nodes { flex-direction: row; flex-wrap: wrap; max-height: none; }
-  .term-node { width: auto; }
+  .term-layout { flex-direction: row; gap: 8px; align-items: stretch; }
+  .term-node-side { width: 88px; flex: 0 0 88px; padding: 8px 6px; }
+  .term-node-title { font-size: 11px; padding-bottom: 4px; }
+  .term-nodes { flex-direction: column; flex-wrap: nowrap; max-height: 420px; }
+  .term-node { width: 100%; font-size: 12px; padding: 6px 5px; gap: 4px; }
   .term-node-tip { display: none; }
 }
