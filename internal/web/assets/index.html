@@ -34,6 +34,27 @@
     </form>
   </div>
 
+  <div id="setup-view" class="login-wrap hidden">
+    <form id="setup-form" class="login-card">
+      <div class="login-visual">
+        <span class="login-mark">C</span>
+        <h1>cPanel</h1>
+        <p>首次使用 · 注册管理员账号</p>
+        <div class="login-visual-foot">Go stdlib</div>
+      </div>
+      <div class="login-panel">
+        <h2 class="login-heading">注册管理员账号</h2>
+        <label class="login-field"><input id="setup-key" type="text" placeholder="一次性登录密钥" autocomplete="off" required></label>
+        <label class="login-field"><input id="setup-user" type="text" value="admin" placeholder="管理员用户名" autocomplete="username" required></label>
+        <label class="login-field"><input id="setup-pass" type="password" placeholder="管理员密码（至少 6 位）" autocomplete="new-password" required></label>
+        <label class="login-field"><input id="setup-pass2" type="password" placeholder="确认密码" autocomplete="new-password" required></label>
+        <button type="submit" class="primary login-submit">完成注册</button>
+        <div id="setup-error" class="error"></div>
+        <div class="login-hint">首次安装不保留任何默认账号信息，请输入安装时打印的一次性登录密钥完成注册。</div>
+      </div>
+    </form>
+  </div>
+
   <div id="app-view" class="hidden">
     <aside id="sidebar" class="sidebar">
       <div class="side-logo">
@@ -88,5 +109,44 @@
     </div>
   </div>
   <script src="/assets/app.js"></script>
+  <script>
+  (function () {
+    var setupShown = false;
+    async function checkSetup() {
+      try {
+        var r = await fetch('/api/v2/core/setup/status');
+        var d = await r.json();
+        if (d && d.data && d.data.needSetup) {
+          setupShown = true;
+          document.getElementById('login-view').classList.add('hidden');
+          document.getElementById('app-view').classList.add('hidden');
+          document.getElementById('setup-view').classList.remove('hidden');
+        } else if (setupShown) {
+          document.getElementById('setup-view').classList.add('hidden');
+        }
+      } catch (e) {}
+    }
+    var form = document.getElementById('setup-form');
+    form.addEventListener('submit', async function (ev) {
+      ev.preventDefault();
+      var err = document.getElementById('setup-error');
+      err.textContent = '';
+      var key = document.getElementById('setup-key').value.trim();
+      var username = document.getElementById('setup-user').value.trim();
+      var password = document.getElementById('setup-pass').value;
+      var p2 = document.getElementById('setup-pass2').value;
+      if (password !== p2) { err.textContent = '两次密码不一致'; return; }
+      try {
+        var r = await fetch('/api/v2/core/setup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: key, username: username, password: password }) });
+        var d = await r.json().catch(function () { return {}; });
+        if (!r.ok || (d.code && d.code !== 200)) { err.textContent = d.message || d.error || '注册失败'; return; }
+        location.reload();
+      } catch (e) { err.textContent = '网络错误'; }
+    });
+    checkSetup();
+    setTimeout(checkSetup, 400);
+    setTimeout(checkSetup, 1000);
+  })();
+  </script>
 </body>
 </html>

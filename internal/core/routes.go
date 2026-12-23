@@ -25,6 +25,8 @@ func (c *Core) Handler() http.Handler {
 	// Public auth endpoints
 	mux.HandleFunc("GET /api/v2/core/auth/settings", c.handleAuthSettings)
 	mux.HandleFunc("POST /api/v2/core/auth/login", c.handleLogin)
+	mux.HandleFunc("GET /api/v2/core/setup/status", c.handleSetupStatus)
+	mux.HandleFunc("POST /api/v2/core/setup", c.handleSetup)
 
 	// Protected core endpoints
 	mux.HandleFunc("POST /api/v2/core/auth/logout", c.protectedHandler(c.handleLogout))
@@ -188,7 +190,91 @@ type loginRequest struct {
 	Password string `json:"password"`
 }
 
+func (c *Core) setupRequired() bool {
+	_, err := os.Stat(c.initialPasswordPath())
+	return err == nil
+}
+
+func (c *Core) handleSetupStatus(w http.ResponseWriter, r *http.Request) {
+	httpx.OK(w, map[string]any{"needSetup": c.setupRequired()})
+}
+
+type setupRequest struct {
+	Key      string `json:"key"`
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+// handleSetup 首次注册管理员账号：一次性登录密钥（安装时打印）= 初始密码文件内容。
+func (c *Core) handleSetup(w http.ResponseWriter, r *http.Request) {
+	if !c.setupRequired() {
+		httpx.Err(w, http.StatusBadRequest, "已完成初始化，无需重复注册")
+		return
+	}
+	var req setupRequest
+	if err := httpx.Decode(r, 8192, &req); err != nil {
+		httpx.Err(w, http.StatusBadRequest, "invalid request: "+err.Error())
+		return
+	}
+	key := c.InitialPassword()
+	if req.Key == "" || key == "" || req.Key != key {
+		httpx.StatusErr(w, http.StatusForbidden, http.StatusForbidden, "一次性登录密钥错误")
+		return
+	}
+	name := strings.TrimSpace(req.Username)
+	if name == "" {
+		httpx.Err(w, http.StatusBadRequest, "管理员用户名不能为空")
+		return
+	}
+	if len(req.Password) < 6 {
+		httpx.Err(w, http.StatusBadRequest, "管理员密码至少 6 位")
+		return
+	}
+	hash, err := auth.HashPassword(req.Password)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "生成密码失败")
+		return
+	}
+	c.mu.Lock()
+	found := false
+	for i := range c.users {
+		if c.users[i].Role == "ADMIN" {
+			c.users[i].Name = name
+			c.users[i].PasswordHash = hash
+			c.users[i].AccountPrompted = true
+			c.users[i].UpdatedAt = time.Now().Unix()
+			found = true
+			break
+		}
+	}
+	if !found {
+		c.users = append(c.users, User{Name: name, PasswordHash: hash, Role: "ADMIN", AccountPrompted: true, UpdatedAt: time.Now().Unix()})
+	}
+	saveErr := c.store.Set(usersKey, c.users)
+	if saveErr == nil {
+		c.initialPass = ""
+	}
+	ttlMin := c.settings.SessionTimeoutMin
+	if ttlMin <= 0 {
+		ttlMin = 120
+	}
+	c.mu.Unlock()
+	if saveErr != nil {
+		httpx.Err(w, http.StatusInternalServerError, "保存管理员账号失败")
+		return
+	}
+	_ = os.Remove(c.initialPasswordPath())
+	sess := c.sessions.Create(name, "ADMIN")
+	http.SetCookie(w, &http.Cookie{Name: "cpanel_session", Value: sess.ID, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: ttlMin * 60})
+	c.addLoginLog(name, httpx.ClientIP(r), true, "setup")
+	httpx.OK(w, map[string]any{"ok": true, "user": map[string]any{"name": name, "role": "ADMIN"}, "csrfToken": sess.CSRF, "version": version.Version})
+}
+
 func (c *Core) handleLogin(w http.ResponseWriter, r *http.Request) {
+	if c.setupRequired() {
+		httpx.StatusErr(w, http.StatusForbidden, http.StatusForbidden, "请先使用一次性登录密钥完成管理员注册")
+		return
+	}
 	if !c.ipAllowed(httpx.ClientIP(r)) {
 		httpx.StatusErr(w, http.StatusForbidden, http.StatusForbidden, "your IP address is not allowed")
 		return
