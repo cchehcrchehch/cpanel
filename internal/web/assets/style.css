@@ -768,3 +768,11 @@ code{font-family:var(--mono);font-size:12px;background:var(--sunken);padding:1px
   .term-head-actions { width: 100%; justify-content: flex-end; }
   #term-tip { display: none; }
 }
+
+/* ===== 0.0.5 终端命令输入框 ===== */
+.term-cmdbar { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 8px 10px; background: #0b1220; border: 1px solid #1e293b; border-radius: 10px; }
+.term-cmd-prompt { color: #22c55e; font-family: ui-monospace, monospace; font-weight: 700; }
+.term-cmd-input { flex: 1; min-width: 0; background: #111a2e; border: 1px solid #27364f; border-radius: 8px; color: #d7e3f4; padding: 8px 10px; font-family: ui-monospace, monospace; font-size: 13px; outline: none; }
+.term-cmd-input:focus { border-color: #2f6fed; box-shadow: 0 0 0 3px rgba(47,111,237,.25); }
+.term-cmdbar #term-cmd-send { padding: 8px 18px; border-radius: 8px; white-space: nowrap; }
+@media (max-width: 600px) { .term-cmdbar { flex-wrap: wrap; } .term-cmd-input { width: 100%; flex: 1 1 100%; } }

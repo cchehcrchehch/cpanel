@@ -2897,6 +2897,11 @@ views.terminal = async () => {
           <button class="sec" data-term-key="right">→</button>
         </div>
       </div>
+      <div class="term-cmdbar">
+        <span class="term-cmd-prompt">$</span>
+        <input id="term-cmd-input" class="term-cmd-input" placeholder="输入命令后回车发送（支持整行命令，发送时自动带回车）" autocomplete="off" spellcheck="false">
+        <button id="term-cmd-send" class="primary">发送</button>
+      </div>
       <div class="toolbar term-toolbar">
         <button id="term-new">新建标签</button>
         <button class="sec" id="term-clear">清屏</button>
@@ -3072,6 +3077,34 @@ views.terminal = async () => {
     quickSel.value = '';
     if (alive()) term.focus();
   };
+  const cmdInput = $('#term-cmd-input');
+  const cmdSend = $('#term-cmd-send');
+  const cmdHistory = [];
+  let cmdHistIdx = -1;
+  const sendCommand = () => {
+    if (!cmdInput) return;
+    const v = cmdInput.value;
+    if (!activeTab || !activeTab.ws || activeTab.ws.readyState !== 1) { toast('终端尚未连接', true); return; }
+    if (v) { cmdHistory.push(v); cmdHistIdx = cmdHistory.length; }
+    sendRaw(v + '\r');
+    cmdInput.value = '';
+    if (alive()) term.focus();
+  };
+  if (cmdSend) cmdSend.onclick = sendCommand;
+  if (cmdInput) {
+    cmdInput.addEventListener('keydown', ev => {
+      if (ev.key === 'Enter') { ev.preventDefault(); sendCommand(); }
+      else if (ev.key === 'ArrowUp' && cmdHistory.length) {
+        ev.preventDefault();
+        cmdHistIdx = Math.max(0, cmdHistIdx - 1);
+        cmdInput.value = cmdHistory[cmdHistIdx] || '';
+      } else if (ev.key === 'ArrowDown' && cmdHistory.length) {
+        ev.preventDefault();
+        cmdHistIdx = Math.min(cmdHistory.length, cmdHistIdx + 1);
+        cmdInput.value = cmdHistory[cmdHistIdx] || '';
+      }
+    });
+  }
   applyFont();
   newTab();
 };

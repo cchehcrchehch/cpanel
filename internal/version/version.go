@@ -2,5 +2,5 @@ package version
 
 const (
 	Name    = "cPanel"
-	Version = "0.0.4"
+	Version = "0.0.5"
 )
