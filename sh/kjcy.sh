@@ -6,7 +6,7 @@
 #   1) 查看系统信息
 #   2) 更新系统（发行版全量升级）
 #   3) 更新系统软件包（常规软件包升级）
-#   4) 安装 Docker（自动配置国内 Docker 镜像源）
+#   4) 安装 Docker
 #   5) 安装 CPanel 面板
 #   6) 安装组网工具服务端（Meshlink 组网工具）
 #   7) 安装 c 快捷命令（终端输入 c 调出本脚本）
@@ -15,7 +15,7 @@
 #   bash kjcy.sh info           # 查看系统信息
 #   bash kjcy.sh update-system  # 更新系统
 #   bash kjcy.sh update-pkgs    # 更新系统软件包
-#   bash kjcy.sh install-docker  # 安装 Docker 并配置国内镜像源
+#   bash kjcy.sh install-docker  # 安装 Docker
 #   bash kjcy.sh install-cpanel # 安装 CPanel 面板
 #   bash kjcy.sh install-meshlink-server # 安装组网工具服务端（Meshlink）
 #   bash kjcy.sh install-c  # 安装终端快捷命令 c（之后输入 c 即可调出菜单）
@@ -134,10 +134,10 @@ cmd_update_pkgs() {
 }
 
 
-# ---------- 4) 安装 Docker（国内镜像源） ----------
+# ---------- 4) 安装 Docker ----------
 cmd_install_docker() {
   need_root
-  title "安装 Docker（自动配置国内镜像源）"
+  title "安装 Docker"
   local pm; pm=$(pkg_manager)
   if ! command -v docker >/dev/null 2>&1; then
     confirm "未检测到 Docker，是否现在安装？" || return 0
@@ -349,7 +349,7 @@ kjcy.sh v$KJCY_VERSION
   info            查看系统信息
   update-system   更新系统（发行版全量升级）
   update-pkgs     更新系统软件包
-  install-docker  安装 Docker（自动配置国内镜像源）
+  install-docker  安装 Docker
   install-cpanel  安装 CPanel 面板
   install-meshlink-server  安装组网工具服务端（Meshlink 组网工具）
   install-c       安装 c 快捷命令（输入 c 调出脚本）
@@ -368,7 +368,7 @@ menu() {
   1) 查看系统信息
   2) 更新系统
   3) 更新系统软件包
-  4) 安装 Docker（国内镜像源）
+  4) 安装 Docker
   5) 安装 CPanel 面板
   6) 安装组网工具服务端（Meshlink 组网工具）
   7) 安装 c 快捷命令
